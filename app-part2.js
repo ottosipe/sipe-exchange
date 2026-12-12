@@ -2,22 +2,23 @@
 function drawHistoricalOdds(){
  const canvas=$('sexChart');
  if(!historicalOdds?.points?.length){canvas.innerHTML='<path d="M0 70H500" stroke="#2a3c59" stroke-dasharray="4 6"/>';return}
- const pts=historicalOdds.points.filter(p=>Number.isFinite(+p.at)&&Number.isFinite(+p.boy));
+ const [start,end]=activityBounds();
+ const pts=SipeActivity.priceWindow(historicalOdds.points,start,end);
  if(pts.length<2)return;
- const [start,end]=hourlyBounds(),span=end-start+3600000;
+ const span=Math.max(1,end-start);
  const x=ms=>10+480*(ms-start)/span,y=p=>140-130*Math.min(1,Math.max(0,p));
  const line=arr=>arr.map(pt=>x(pt.at).toFixed(2)+','+y(pt.boy).toFixed(2)).join(' ');
  let parts='<path d="M0 70H500 M0 5H500 M0 135H500" stroke="#2a3c59" stroke-dasharray="4 6" fill="none"/>';
  parts+='<polyline points="'+line(pts)+'" fill="none" stroke="#64a1ff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" pointer-events="none"/>';
  parts+='<polyline points="'+line(pts.map(pt=>({...pt,boy:1-pt.boy})))+'" fill="none" stroke="#e58ac4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" pointer-events="none"/>';
- // Transparent interaction layer: inspect any hour without adding price dots.
+ // Transparent interaction layer for inspecting the selected time bucket.
  parts+='<rect x="0" y="0" width="500" height="150" fill="transparent" aria-hidden="true"/>';
- if(selectedHour!==null)parts+='<path d="M'+x(selectedHour+1800000).toFixed(2)+' 4V140" stroke="#f5f8ff" stroke-dasharray="4 3" stroke-width="2" pointer-events="none"/>';
+ if(selectedBucket!==null)parts+='<path d="M'+x(bucketCenter(selectedBucket)).toFixed(2)+' 4V140" stroke="#f5f8ff" stroke-dasharray="4 3" stroke-width="2" pointer-events="none"/>';
  canvas.innerHTML=parts;
- canvas.onclick=event=>chartHourAtEvent(event,canvas);
- selectedHourSummary();
- $('historyFirst').textContent=historicalTime(start);
- $('historyLast').textContent='Now · '+historicalTime(end);
+ canvas.onclick=event=>chartBucketAtEvent(event,canvas);
+ selectedBucketSummary();
+ $('historyFirst').textContent=activityTime(start);
+ $('historyLast').textContent='Now · '+activityTime(end);
 }
 async function fetchHistoricalOdds(){
  if(!state.current||historyBusy)return;
@@ -27,7 +28,7 @@ async function fetchHistoricalOdds(){
   if(!res.ok)throw Error('Failed');
   const d=await res.json();
   if(!Array.isArray(d.points))throw Error('Invalid history');
-  historicalOdds=d;drawHistoricalOdds();drawSexVolume();
+  historicalOdds=d;updateActivityViews();
  }catch(e){console.warn('Price history temporarily unavailable',e)}
  finally{historyBusy=false}
 }

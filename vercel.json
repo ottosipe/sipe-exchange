@@ -1,4 +1,4 @@
 {
-  "buildCommand": "mkdir -p public && cp index.html pricing.js style.css app-part*.js public/ && cp -R how-it-works analytics public/",
+  "buildCommand": "mkdir -p public && cp index.html pricing.js activity.js style.css app-part*.js public/ && cp -R how-it-works analytics public/",
   "outputDirectory": "public"
 }

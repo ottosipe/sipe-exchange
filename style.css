@@ -199,3 +199,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .trade-sex-choice:disabled,.date-bet-type button:disabled{opacity:.35;cursor:not-allowed;filter:grayscale(.7);box-shadow:none}
 .trade-sex-choice:disabled:hover,.date-bet-type button:disabled:hover{background:#15243c}
 #tradeOutcome option:disabled{color:#7e8ba2;background:#17243a}
+
+.activity-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px;color:#a6b9d5;font-size:13px}
+.activity-toolbar .volume-toggle button{font-size:12px;padding:8px 14px}
+.volume-toggle button:focus-visible{outline:2px solid #72aaff;outline-offset:2px}
+.recent-dropdown .trade-feed{max-height:480px;overflow-y:auto}
