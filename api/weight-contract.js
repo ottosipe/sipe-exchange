@@ -35,7 +35,8 @@ module.exports=async function handler(req,res){
   const type=body.contractType,mode=body.mode,outcome=Number(body.outcome),amount=Number(body.amount);
   if(!Weight.types.includes(type))fail('Choose Or less, Exactly, or Or more');
   if(!['buy','sell'].includes(mode))fail('Choose Buy or Sell');
-  if(!Number.isInteger(outcome)||outcome<1||outcome>SIZE-2)fail('Choose a weight between 4 lb 0 oz and 12 lb 0 oz');
+  if(!Number.isInteger(outcome)||outcome<1||outcome>SIZE-2)fail('Invalid weight contract');
+  if(mode==='buy'&&!Weight.selectable(outcome))fail('Choose a weight between '+Weight.label(Weight.SELECT_MIN)+' and '+Weight.label(Weight.SELECT_MAX));
   if(!Number.isFinite(amount)||amount<=0||amount>1000000)fail('Invalid amount');
   await client.query('BEGIN');
   const result=await client.query('SELECT data FROM babymarket_state WHERE id=1 FOR UPDATE');

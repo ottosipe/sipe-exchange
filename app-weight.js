@@ -5,11 +5,13 @@ function weightPrice(k,type='exact'){
 }
 function weightContractLabel(type,k){return SipeWeight.label(SipeWeight.ounces(k))+' '+SipeWeight.typeLabel(type).toLowerCase()}
 function selectWeightType(type){if(!SipeWeight.types.includes(type))return;weightContractType=type;render()}
-function setWeightCutoff(k){if(!Number.isInteger(k)||k<1||k>SipeWeight.SIZE-2)return;weightCutoff=k;render()}
+function setWeightCutoff(k){if(!SipeWeight.selectable(k))return;weightCutoff=k;render()}
 function rebuildWeightOutcomeOptions(previous){
  const held=user()?.[SipeWeight.key(tradeContractType)]||[];
  $('tradeOutcome').innerHTML=Array.from({length:SipeWeight.SIZE-2},(_,i)=>{
   const k=i+1,shares=Number(held[k]||0),disabled=tradeMode==='sell'&&shares<=1e-7;
+  if(tradeMode==='buy'&&!SipeWeight.selectable(k))return '';
+  if(tradeMode==='sell'&&!SipeWeight.selectable(k)&&disabled)return '';
   return '<option value="'+k+'"'+(disabled?' disabled':'')+'>'+SipeWeight.label(SipeWeight.ounces(k))+(tradeMode==='sell'?' · '+asShares(shares)+' shares':'')+'</option>';
  }).join('');
  const available=Array.from($('tradeOutcome').options).filter(o=>!o.disabled).map(o=>o.value),wanted=String(previous??weightCutoff);
@@ -31,6 +33,7 @@ function weightTotals(type=null,k=null){
 function renderWeightMarket(){
  const selected=SipeWeight.label(SipeWeight.ounces(weightCutoff));
  $('weightSelected').textContent=selected;$('weightExactValue').textContent=selected;
+ $('weightCutoff').min=SipeWeight.index(SipeWeight.SELECT_MIN);$('weightCutoff').max=SipeWeight.index(SipeWeight.SELECT_MAX);
  $('weightCutoff').value=weightCutoff;$('weightCutoff').setAttribute('aria-valuetext',selected);
  for(const [type,suffix] of [['before','Before'],['exact','Exact'],['after','After']]){
   const price=weightPrice(weightCutoff,type),button=$('weightType'+suffix);
@@ -42,11 +45,12 @@ function renderWeightMarket(){
  $('weightMarketTotal').textContent='Market total: '+summarySpentShares(total.spent,total.held);
  const prices=softmax(state.weightQ),mean=prices.reduce((sum,p,i)=>sum+p*SipeWeight.ounces(i),0);
  $('weightOutlookValue').textContent=SipeWeight.label(Math.round(mean));
- const max=Math.max(...prices.slice(1,-1),.01),chart=$('weightChart');
- chart.innerHTML='<path d="M10 135H490" stroke="#2a3c59"/>'+prices.slice(1,-1).map((p,i)=>{
-  const k=i+1,x=10+480*i/(SipeWeight.SIZE-3),y=135-120*p/max;
+ const first=SipeWeight.index(SipeWeight.SELECT_MIN),last=SipeWeight.index(SipeWeight.SELECT_MAX),visible=prices.slice(first,last+1);
+ const max=Math.max(...visible,.01),chart=$('weightChart');
+ chart.innerHTML='<path d="M10 135H490" stroke="#2a3c59"/>'+visible.map((p,i)=>{
+  const k=first+i,x=10+480*i/(last-first),y=135-120*p/max;
   return '<circle cx="'+x+'" cy="'+y+'" r="'+(k===weightCutoff?5:2)+'" fill="'+(k===weightCutoff?'#f1f6ff':'#64a1ff')+'"><title>'+SipeWeight.label(SipeWeight.ounces(k))+' · '+(p*100).toFixed(2)+'%</title></circle>';
  }).join('');
- chart.onclick=event=>{const rect=chart.getBoundingClientRect(),x=(event.clientX-rect.left)/rect.width*500;setWeightCutoff(Math.max(1,Math.min(SipeWeight.SIZE-2,1+Math.round((x-10)/480*(SipeWeight.SIZE-3)))))};
+ chart.onclick=event=>{const rect=chart.getBoundingClientRect(),x=(event.clientX-rect.left)/rect.width*500;setWeightCutoff(Math.max(first,Math.min(last,first+Math.round((x-10)/480*(last-first)))))};
  drawActivityVolume('weight');
 }

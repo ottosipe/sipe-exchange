@@ -149,3 +149,42 @@ test('existing untouched markets receive the prior once and direct trades use th
  await h.query('UPDATE babymarket_state SET data=$1 WHERE id=1',[JSON.stringify(stored)]);
  assert.deepEqual((await h.request()).body.weightQ,traded.weightQ);
 });
+
+
+test('reference bounds accept endpoint buys, reject outside buys, and preserve legacy sales',async t=>{
+ const h=await createHarness();t.after(()=>h.close());
+ const {session,response}=await h.signIn(),id=response.body.current;
+ const trade=(contractType,mode,outcome,amount=1)=>h.request({contractType,mode,outcome,amount},{route:'weight-contract',cookie:session});
+ const first=Weight.index(Weight.SELECT_MIN),last=Weight.index(Weight.SELECT_MAX);
+ for(const type of Weight.types){
+  for(const k of [first,last])assert.equal((await trade(type,'buy',k)).code,200);
+  for(const k of [first-1,last+1])assert.equal((await trade(type,'buy',k)).code,400);
+  assert.ok(Weight.wins('before',first,32));assert.ok(Weight.wins('after',last,240));
+ }
+ const s=(await h.query('SELECT data FROM babymarket_state WHERE id=1')).rows[0].data;
+ const legacy=Weight.index(64);s.users[id].weightExact[legacy]=2;s.users[id].weightExactBasis[legacy]=0.01;s.weightQ[legacy]+=2;
+ await h.query('UPDATE babymarket_state SET data=$1 WHERE id=1',[JSON.stringify(s)]);
+ const sold=await trade('exact','sell',legacy,2);assert.equal(sold.code,200);
+ const after=(await h.request()).body;
+ assert.equal(after.users[id].weightExact[legacy],0);
+ after.weightQ.forEach((q,i)=>near(q,s.weightQ[i]-(i===legacy?2:0)));
+});
+
+test('weight controls use reference bounds and retain legacy holdings in sell choices',()=>{
+ const elements=new Proxy({}, {get:(target,id)=>target[id]||(target[id]={value:'',innerHTML:'',setAttribute(){},classList:{toggle(){}},getBoundingClientRect:()=>({left:0,width:500})})});
+ Object.defineProperty(elements.tradeOutcome,'options',{get(){return [...this.innerHTML.matchAll(/<option value="(\d+)"( disabled)?/g)].map(m=>({value:m[1],disabled:!!m[2]}))}});
+ const context=vm.createContext({SipeWeight:Weight,SipePricing:Pricing,document:{getElementById:id=>elements[id]}});
+ for(const file of ['app-part1.js','app-part2.js','app-weight.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+ const run=code=>vm.runInContext(code,context);
+ vm.runInContext(fs.readFileSync(require.resolve('../app-part3.js'),'utf8').split('\npopulateSettlementDates();')[0],context);
+ run("render=()=>{};drawActivityVolume=()=>{};state.current='u';state.users.u={cash:1000,weightExact:Array(SipeWeight.SIZE).fill(0)};state.users.u.weightExact[1]=2;tradeMarket='weight';tradeMode='buy';tradeContractType='exact';rebuildWeightOutcomeOptions();renderWeightMarket()");
+ assert.equal(elements.weightCutoff.min,25);assert.equal(elements.weightCutoff.max,78);
+ assert.equal(elements.tradeOutcome.options.length,54);
+ assert.equal(elements.tradeOutcome.options[0].value,'25');assert.equal(elements.tradeOutcome.options.at(-1).value,'78');
+ assert.equal((elements.weightChart.innerHTML.match(/<circle/g)||[]).length,54);
+ elements.weightChart.onclick({clientX:10});assert.equal(run('weightCutoff'),25);
+ elements.weightChart.onclick({clientX:490});assert.equal(run('weightCutoff'),78);
+ run("setWeightCutoff(79)");assert.equal(run('weightCutoff'),78);
+ run("tradeMode='sell';rebuildWeightOutcomeOptions(1)");
+ assert.ok(elements.tradeOutcome.options.some(o=>o.value==='1'&&!o.disabled));assert.equal(elements.tradeOutcome.value,'1');
+});

@@ -5,6 +5,8 @@
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
  // One bucket per whole ounce, with separate open-ended tails.
  const MIN=64,MAX=192,SIZE=MAX-MIN+3;
+ // Selectable reference range, not medical safety limits. Keep settlement indices stable.
+ const SELECT_MIN=88,SELECT_MAX=141;
  // Rounded normal prior from CDC 2024 all-birth weight bands (see README).
  const PRIOR_MEAN=114,PRIOR_SD=21,PRIOR_VERSION=1;
  function normalCDF(z){
@@ -38,6 +40,7 @@
  const key=type=>'weight'+({before:'Before',exact:'Exact',after:'After'}[type]);
  const ounces=index=>MIN+index-1;
  const index=ounces=>Math.max(0,Math.min(SIZE-1,Math.round(ounces)-MIN+1));
+ const selectable=k=>Number.isInteger(k)&&k>=index(SELECT_MIN)&&k<=index(SELECT_MAX);
  const label=ounces=>Math.floor(ounces/16)+' lb '+(ounces%16)+' oz';
  const typeLabel=type=>({before:'Or less',exact:'Exactly',after:'Or more'}[type]);
  function indices(type,k){
@@ -55,5 +58,5 @@
     [field+'Basis',Array.from({length:SIZE},(_,i)=>Number.isFinite(user[field+'Basis']?.[i])?user[field+'Basis'][i]:null)]];
   }));
  }
- return {MIN,MAX,SIZE,PRIOR_MEAN,PRIOR_SD,initialProbabilities,initialInventory,initializeOdds,types,key,ounces,index,label,typeLabel,indices,wins,positions};
+ return {MIN,MAX,SIZE,SELECT_MIN,SELECT_MAX,selectable,PRIOR_MEAN,PRIOR_SD,initialProbabilities,initialInventory,initializeOdds,types,key,ounces,index,label,typeLabel,indices,wins,positions};
 });
