@@ -2,18 +2,10 @@ const {Pool}=require('pg');
 const crypto=require('crypto');
 const Pricing=require('../pricing');
 const Liquidity=require('./liquidity');
+const Auth=require('../lib/auth');
 const pool=new Pool({connectionString:process.env.POSTGRES_URL||process.env.DATABASE_URL,max:3,idleTimeoutMillis:10000,connectionTimeoutMillis:9000});
 const SIZE=31;
 function fail(message,status=400){const e=new Error(message);e.status=status;throw e}
-function parseCookies(req){return (req.headers.cookie||'').split(';').map(x=>{const i=x.indexOf('=');if(i<0)return '';try{return decodeURIComponent(x.slice(i+1).trim())}catch{return ''}}).filter(x=>x.length>=16&&x.length<=500)}
-async function authenticate(client,req){
- for(const token of parseCookies(req)){
-  const hash=crypto.createHash('sha256').update(token).digest('hex');
-  const r=await client.query('SELECT user_id FROM babymarket_sessions WHERE token_hash=$1 LIMIT 1',[hash]);
-  if(r.rows.length)return r.rows[0].user_id;
- }
- return null;
-}
 function positions(u){return {dateAfter:Array.from({length:SIZE},(_,i)=>Number(u.dateAfter?.[i]||0)),dateExact:Array.from({length:SIZE},(_,i)=>Number(u.dateExact?.[i]||0)),dateAfterBasis:Array.from({length:SIZE},(_,i)=>u.dateAfterBasis?.[i]??null),dateExactBasis:Array.from({length:SIZE},(_,i)=>u.dateExactBasis?.[i]??null)}}
 function indices(type,day){if(type==='exact')return [day];if(type==='after')return Array.from({length:SIZE-day},(_,i)=>i+day);fail('Unsupported birthday contract')}
 function quote(q,ix,mode,amount,held,b){
@@ -34,12 +26,11 @@ function quote(q,ix,mode,amount,held,b){
 module.exports=async function handler(req,res){
  res.setHeader('Cache-Control','no-store, private');
  if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({error:'Method not allowed'})}
- const origin=req.headers.origin,expected='https://'+req.headers.host;
- if(req.method==='POST'&&origin&&origin!==expected&&origin!=='https://sipe.exchange'&&origin!=='https://www.sipe.exchange')return res.status(403).json({error:'Cross-site request rejected'});
  let client;
  try{
+  if(req.method==='POST')Auth.assertSameOrigin(req);
   client=await pool.connect();
-  const userId=await authenticate(client,req);
+  const userId=await Auth.sessionUser(client,req);
   if(!userId)fail('Please sign in',401);
   if(req.method==='GET'){
    const result=await client.query('SELECT data FROM babymarket_state WHERE id=1');

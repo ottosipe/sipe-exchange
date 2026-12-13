@@ -101,6 +101,7 @@ function openUserTrades(id){
  if(!state.users[id])return;
  shownTradeUser=id;historyOffset=0;historyRecords=[];
  $('historyName').textContent=state.users[id].name;
+ $('signOutButton').classList.toggle('hidden',id!==state.current);
  $('historyRelationship').textContent=state.users[id].relationship;
  $('historyTrades').innerHTML='<div class="sub">Loading trades…</div>';
  $('historyMore').classList.add('hidden');
@@ -138,8 +139,8 @@ state=data;if(state.current){$('gate').classList.add('hidden');mergeExtraPositio
 }catch(err){$('gateError').textContent='Market unavailable: '+err.message}
 }
 async function signOut(){
-try{await fetch('/api/market',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})})}catch(e){}
-state.current=null;$('gate').classList.remove('hidden');$('email').value='';$('name').value='';$('relationship').value='';$('gateError').textContent='';
+try{const res=await fetch('/api/market',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});if(!res.ok)throw Error('Sign-out failed')}catch(e){alert('Could not sign out. Please try again.');return}
+closeUserTrades();closeTrade();state.current=null;$('gate').classList.remove('hidden');$('email').value='';resetLogin();
 }
 populateSettlementDates();
 refresh();

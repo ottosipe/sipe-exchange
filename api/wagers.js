@@ -1,27 +1,15 @@
 
 const {Pool}=require('pg');
-const crypto=require('crypto');
+const Auth=require('../lib/auth');
 const pool=new Pool({connectionString:process.env.POSTGRES_URL||process.env.DATABASE_URL,max:3,idleTimeoutMillis:10000,connectionTimeoutMillis:9000});
-function sessionToken(req){
- for(const part of (req.headers.cookie||'').split(';')){
-  const i=part.indexOf('=');
-  if(i>0&&part.slice(0,i).trim()==='bm_session'){
-   try{return decodeURIComponent(part.slice(i+1).trim())}catch(e){return null}
-  }
- }
- return null;
-}
 module.exports=async function(req,res){
  res.setHeader('Cache-Control','no-store, max-age=0');
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
  let client;
  try{
-  const token=sessionToken(req);
-  if(!token||!/^[a-f0-9]{64}$/i.test(token))return res.status(401).json({error:'Sign in to see market volume'});
   client=await pool.connect();
-  const hash=crypto.createHash('sha256').update(token).digest('hex');
-  const auth=await client.query('SELECT user_id FROM babymarket_sessions WHERE token_hash=$1',[hash]);
-  if(!auth.rowCount)return res.status(401).json({error:'Session expired'});
+  const userId=await Auth.sessionUser(client,req);
+  if(!userId)return res.status(401).json({error:'Sign in required'});
   const rows=await client.query(
    "SELECT market,outcome,SUM(points)::double precision AS sp FROM babymarket_trades WHERE side='buy' AND market IN ('sex','date') GROUP BY market,outcome"
   );
