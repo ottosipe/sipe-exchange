@@ -78,3 +78,32 @@ test('selling retains fractional shares precisely and ignores positions no longe
  run("user().sex[1]=0;openPositionSell('sex','sex',1)");
  assert.equal(elements.get('tradeOverlay').classList.contains('hidden'),true);
 });
+
+
+test('open positions show unrealized gains and losses against each contract’s average purchase cost',()=>{
+ const {run,elements}=app();
+ run("acquisitionCosts={u:{sex:[.2,.7],date:Array(30).fill(.1)}};user().dateExactBasis=Array(30).fill(.01);user().dateAfterBasis=Array(30).fill(.5);user().weightBeforeBasis=Array(SipeWeight.SIZE).fill(.01);user().weightExactBasis=Array(SipeWeight.SIZE).fill(.02);user().weightAfterBasis=Array(SipeWeight.SIZE).fill(.01);renderMarketPositions()");
+ const html=market=>elements.get(market+'Positions').innerHTML;
+ const pnl=(market,style,value)=>assert.ok(html(market).includes('market-position-pnl '+style+'" title="Unrealized gain or loss versus average purchase cost for shares still held">Unrealized '+value));
+ pnl('sex','up','+§3.00');pnl('sex','down','-§4.00');
+ pnl('date','down','-§2.00');pnl('date','up','+§1.40');pnl('date','down','-§9.00');
+ pnl('weight','up','+§0.69');pnl('weight','down','-§3.24');pnl('weight','up','+§2.07');
+ // Only shares still held contribute; simulated settlement must not change live P&L.
+ run("user().sex[0]=5;settlementPreview={sex:1,birth:'2027-01-27',weight:128};renderMarketPositions()");
+ pnl('sex','up','+§1.50');
+ run('state.sexQ=[1000*Math.log(.75),1000*Math.log(.25)];renderMarketPositions()');
+ pnl('sex','up','+§2.75');
+});
+
+test('unknown basis stays neutral, zero basis is valid, and sub-cent changes round to zero',()=>{
+ const {run,elements}=app();
+ run('renderMarketPositions()');
+ assert.match(elements.get('sexPositions').innerHTML,/market-position-pnl neutral.*Average purchase cost is unavailable.*Unrealized —/);
+ run('acquisitionCosts={u:{sex:[0,.50001]}};renderMarketPositions()');
+ assert.match(elements.get('sexPositions').innerHTML,/market-position-pnl up.*Unrealized \+§5\.00/);
+ assert.match(elements.get('sexPositions').innerHTML,/market-position-pnl neutral.*Unrealized §0\.00/);
+ for(const basis of [null,undefined,NaN,Infinity,-1]){
+  run('acquisitionCosts.u.sex[0]='+String(basis)+';renderMarketPositions()');
+  assert.match(elements.get('sexPositions').innerHTML,/market-position-pnl neutral.*Average purchase cost is unavailable.*Unrealized —/);
+ }
+});

@@ -209,6 +209,11 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .market-position-info strong{font-weight:650;overflow-wrap:anywhere}
 .market-position-info span{color:#94a9c9;font-size:12px}
 .market-position-value{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.market-position-valuation{display:grid;gap:4px;text-align:right}
+.market-position-pnl{font-size:11px;line-height:1.4;font-variant-numeric:tabular-nums}
+.market-position-pnl.up{color:#56d9a7}
+.market-position-pnl.down{color:#ff899b}
+.market-position-pnl.neutral{color:#a9bcd6}
 .market-position-sell{min-height:44px;padding:10px 13px;font-size:12px}
 .market-position-sell:focus-visible{outline:2px solid #83b3ff;outline-offset:3px}
 @media(max-width:400px){.market-position{gap:8px}.market-position-info,.market-position-value{font-size:12px}.market-position-sell{padding:10px}}
