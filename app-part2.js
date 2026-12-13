@@ -105,6 +105,10 @@ function delta(q,indices,shares){return SipePricing.delta(q,indices,shares,marke
 
 function sellPositions(){if(!user())return [];const u=user(),result=[];for(let i=0;i<2;i++)if(Number(u.sex?.[i])>1e-7)result.push({market:'sex',type:'sex',index:i,label:i===0?'Boy':'Girl'});for(const [type,key] of [['before','date'],['exact','dateExact'],['after','dateAfter']])for(let i=0;i<(u[key]?.length||0);i++)if(Number(u[key][i])>1e-7)result.push({market:'date',type,index:i,label:dateTypeLabel(type)+' '+label(dates[i])});for(const type of SipeWeight.types){const key=SipeWeight.key(type);for(let i=1;i<SipeWeight.SIZE-1;i++)if(Number(u[key]?.[i])>1e-7)result.push({market:'weight',type,index:i,label:weightContractLabel(type,i)});}return result}
 function availableSellTypes(){return new Set(sellPositions().filter(p=>p.market===tradeMarket).map(p=>p.type))}
+function initialBuyAmount(){
+ const available=Math.max(0,Number(user()?.cash)||0);
+ return (Math.floor((Math.min(300,available)+1e-9)*100)/100).toFixed(2);
+}
 function openTrade(m,mode){
  tradeMarket=m;tradeMode=mode;tradeContractType=m==='weight'?weightContractType:dateContractType;sellMaxFullShares=null;$('tradeOverlay').classList.remove('hidden');$('tradeSexChoices').classList.toggle('hidden',m!=='sex');$('tradeDateChoices').classList.toggle('hidden',m==='sex');$('tradeOutcome').classList.toggle('hidden',m==='sex');
  $('tradeTitle').textContent=m==='sex'?'Baby boy or girl?':m==='weight'?'How much will Baby Sipe weigh?':'When will Baby Sipe arrive?';$('tradeOutcome').closest('.field').querySelector('label').textContent=m==='date'?'Date':m==='weight'?'Weight':'Outcome';
@@ -113,7 +117,7 @@ function openTrade(m,mode){
  $('tradeTypeBefore').querySelector('.date-option-name').textContent=m==='weight'?'OR LESS':'OR BEFORE';
  $('tradeTypeAfter').querySelector('.date-option-name').textContent=m==='weight'?'OR MORE':'OR AFTER';
  if(mode==='sell')selectFirstSellPosition();
- $('tradeAmount').value=mode==='buy'?'':(selectedTradeHoldings()?Math.min(10,selectedTradeHoldings()).toFixed(2):'');renderTrade();
+ $('tradeAmount').value=mode==='buy'?initialBuyAmount():(selectedTradeHoldings()?Math.min(10,selectedTradeHoldings()).toFixed(2):'');renderTrade();
 }
 
 function selectedPositionShares(p){const u=user();return Number((p.market==='weight'?u[SipeWeight.key(p.type)]:p.type==='sex'?u.sex:p.type==='before'?u.date:p.type==='exact'?u.dateExact:u.dateAfter)?.[p.index]||0)}
@@ -138,7 +142,7 @@ function switchTradeMode(next){
  tradeMode=next;
  if(tradeMarket!=='sex')rebuildDateOutcomeOptions(previousOutcome);
  if(next==='sell')selectFirstSellPosition();
- $('tradeAmount').value=tradeMode==='buy'?'':(selectedTradeHoldings()>0?Math.min(10,selectedTradeHoldings()).toFixed(2):'');
+ $('tradeAmount').value=tradeMode==='buy'?initialBuyAmount():(selectedTradeHoldings()>0?Math.min(10,selectedTradeHoldings()).toFixed(2):'');
  renderTrade();
 }
 function normalizeTradeAmount(){

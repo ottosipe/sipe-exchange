@@ -41,11 +41,11 @@ function rebuildDateOutcomeOptions(previous){
 function chooseTradeDateType(type){
  if(!['before','after','exact'].includes(type))return;
  if(tradeMode==='sell'&&!availableSellTypes().has(type))return;
- if(tradeMarket==='weight'){tradeContractType=type;weightContractType=type;rebuildWeightOutcomeOptions($('tradeOutcome').value);sellMaxFullShares=null;$('tradeAmount').value='';render();renderTrade();return}
+ if(tradeMarket==='weight'){tradeContractType=type;weightContractType=type;rebuildWeightOutcomeOptions($('tradeOutcome').value);sellMaxFullShares=null;if(tradeMode==='sell')$('tradeAmount').value='';render();renderTrade();return}
  tradeContractType=type;dateContractType=type;
  if(type!=='before'&&cutoff<1)cutoff=1;
  rebuildDateOutcomeOptions($('tradeOutcome').value);
- sellMaxFullShares=null;$('tradeAmount').value='';
+ sellMaxFullShares=null;if(tradeMode==='sell')$('tradeAmount').value='';
  render();renderTrade();
 }
 function portfolio(u){let sp=softmax(state.sexQ),dp=softmax(state.dateQ);const before=u.date.reduce((a,n,i)=>a+n*dp.slice(0,i+1).reduce((x,y)=>x+y,0),0);const after=(u.dateAfter||[]).reduce((a,n,i)=>a+n*dp.slice(i).reduce((x,y)=>x+y,0),0);const exact=(u.dateExact||[]).reduce((a,n,i)=>a+n*(dp[i]||0),0);return u.cash+u.sex.reduce((a,n,i)=>a+n*sp[i],0)+before+after+exact+weightPortfolio(u)}
