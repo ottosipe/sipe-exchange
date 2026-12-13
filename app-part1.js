@@ -73,7 +73,7 @@ const data=await res.json();if(!res.ok)throw Error(data.error||'Could not sign i
 state=data;$('gate').classList.add('hidden');mergeExtraPositions();render();loadDateExtras();loadRecentTrades();fetchHistoricalOdds();
 }catch(e){$('gateError').textContent=e.message}finally{btn.disabled=false}
 }
-function chooseSex(s){selectedSex=s;render()}function setCutoff(k){cutoff=k;render()}function asShares(n){return Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}function priceTag(v){return "§"+Number(v).toFixed(3)}function payoutRatio(v){return Number.isFinite(v)&&v>0?'1:'+(1/v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' payout':'1:∞ payout'}let volumeMetric={sex:'sp',date:'sp'},sexHourlyVolume=[],selectedHour=null;
+function chooseSex(s){selectedSex=s;render()}function setCutoff(k){cutoff=k;render()}function asShares(n){return Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}function priceTag(v){return "§"+Number(v).toFixed(3)}function payoutRatio(v){return Number.isFinite(v)&&v>0?'1:'+(1/v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' payout':'1:∞ payout'}let volumeMetric={sex:'sp',date:'sp'},activityRange='24h',activityData=null,activityError=false,selectedBucket=null;
 function setVolumeMetric(market,metric){
  if(!['sex','date'].includes(market)||!['sp','shares'].includes(metric))return;
  volumeMetric[market]=metric;
@@ -104,89 +104,101 @@ function drawDateDots(){
  }
  $('dateChart').innerHTML=svg;
 }
-function drawDateVolume(){
- if(!state.current)return;
- const metric=volumeMetric.date,arr=Array.from({length:29},(_,i)=>{const x=wagers.date[i]||emptyVolume(),extra=extraDateVolume(i);return {spTraded:x.spTraded+extra.spTraded,sharesTraded:x.sharesTraded+extra.sharesTraded}});
- const val=v=>Math.max(0,Number(metric==='sp'?v.spTraded:v.sharesTraded)||0);
- const max=Math.max(1,...arr.map(val)),x=i=>10+480*i/28;
- const y0=100,height=88;
- let svg='<path d="M0 100H500 M0 56H500 M0 12H500" stroke="#293b57" stroke-dasharray="4 6" fill="none"/>';
- svg+='<text x="492" y="10" font-size="10" text-anchor="end" fill="#8da5c6">'+(metric==='sp'?formatSP(max):asShares(max)+' shares')+' max</text>';
- for(let i=0;i<arr.length;i++){
-  const v=arr[i],value=val(v),barH=value/max*height,cx=x(i);
-  const color=i===cutoff?'#a6d0ff':'#407cb8';
-  const tooltip='Birthday contracts for '+label(dates[i])+' · '+formatSP(v.spTraded)+' traded · '+asShares(v.sharesTraded)+' shares traded';
-  if(value>0)svg+='<rect x="'+(cx-6).toFixed(2)+'" y="'+(y0-barH).toFixed(2)+'" width="12" height="'+Math.max(.75,barH).toFixed(2)+'" rx="2" fill="'+color+'"/>';
-  if(i===cutoff)svg+='<path d="M'+cx.toFixed(2)+' 12V102" stroke="#8fb8e9" stroke-dasharray="2 4" opacity=".45"/>';
-  svg+='<rect class="chart-dot-select" x="'+(cx-8).toFixed(2)+'" y="10" width="16" height="92" fill="transparent" tabindex="0" role="button" aria-label="'+safe(tooltip)+'" onclick="setCutoff('+i+')" onkeydown="if(event.key===&#39;Enter&#39;||event.key===&#39; &#39;){event.preventDefault();setCutoff('+i+')}"><title>'+safe(tooltip)+'</title></rect>';
- }
- $('dateVolumeChart').innerHTML=svg;
- updateVolumeToggles();
+function setActivityRange(range){
+ if(!['24h','all'].includes(range)||range===activityRange)return;
+ activityRange=range;activityData=null;activityError=false;selectedBucket=null;
+ updateActivityViews();loadRecentTrades();
 }
-function hourStart(ms){return Math.floor(ms/3600000)*3600000}
-function selectHour(hour){const ms=typeof hour==='number'?hour:Date.parse(hour);if(!Number.isFinite(ms))return;const [start,end]=hourlyBounds();selectedHour=Math.min(end,Math.max(start,hourStart(ms)));drawHistoricalOdds();drawSexVolume()}
-function hourlyBounds(){
- const times=sexHourlyVolume.map(v=>Date.parse(v.hour)).filter(Number.isFinite);
- const historical=(historicalOdds?.points||[]).map(p=>Number(p.at)).filter(Number.isFinite);
- const first=Math.min(...times,...historical,Date.now());
- const last=Date.now();
- return [hourStart(first),hourStart(last)];
+function activityInterval(){return activityRange==='24h'?SipeActivity.MINUTE:SipeActivity.DAY}
+function activityBounds(){
+ const end=activityData?.end??Date.now();
+ if(activityRange==='24h')return [activityData?.start??end-SipeActivity.DAY,end];
+ const times=(activityData?.trades||[]).map(t=>Date.parse(t.createdAt)).filter(Number.isFinite);
+ const history=(historicalOdds?.points||[]).map(p=>p.at).filter(at=>Number.isFinite(at)&&at<=end);
+ const first=[...times,...history].reduce((earliest,at)=>Math.min(earliest,at),end);
+ return [SipeActivity.bucketStart(first,SipeActivity.DAY),end];
 }
-function chartHourAtEvent(event,svg){
+function activityTime(ms){
+ return activityRange==='24h'?historicalTime(ms):new Date(ms).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+}
+function activityBuckets(market){
+ const [start,end]=activityBounds();
+ return SipeActivity.buckets(activityData?.trades||[],market,start,end,activityInterval());
+}
+function bucketCenter(at){
+ const [start,end]=activityBounds();
+ return (Math.max(start,at)+Math.min(end,at+activityInterval()))/2;
+}
+function activityX(at){const [start,end]=activityBounds();return 10+480*(at-start)/Math.max(1,end-start)}
+function selectBucket(at){
+ const [start,end]=activityBounds(),interval=activityInterval();
+ selectedBucket=SipeActivity.bucketStart(Math.min(end,Math.max(start,at)),interval);
+ drawHistoricalOdds();drawSexVolume();
+}
+function chartBucketAtEvent(event,svg){
  const bounds=svg.getBoundingClientRect();
  if(!bounds.width)return;
  const x=(event.clientX-bounds.left)*500/bounds.width;
  const fraction=Math.max(0,Math.min(1,(x-10)/480));
- const [start,end]=hourlyBounds();
- selectHour(hourStart(start+fraction*(end-start)));
+ const [start,end]=activityBounds();
+ selectBucket(start+fraction*(end-start));
 }
-function selectedHourSummary(){
+function selectedBucketSummary(){
  const out=$('sexHourSummary');if(!out)return;
- const [startBound,endBound]=hourlyBounds();
- const start=selectedHour===null?endBound:selectedHour;
- const hour=sexHourlyVolume.find(v=>Date.parse(v.hour)===start);
- const cutoff=Math.min(Date.now(),start+3600000-1);
+ if(!activityData){out.textContent=activityError?'Trading activity unavailable.':'Loading trading activity…';return}
+ const [startBound,endBound]=activityBounds(),interval=activityInterval();
+ const first=SipeActivity.bucketStart(startBound,interval),last=SipeActivity.bucketStart(endBound,interval);
+ const start=selectedBucket===null?last:Math.max(first,Math.min(last,selectedBucket));
+ if(selectedBucket!==null)selectedBucket=start;
+ const bucket=activityBuckets('sex').find(v=>v.at===start);
+ const cutoff=Math.min(endBound,start+interval-1);
  const points=(historicalOdds?.points||[]).filter(p=>Number.isFinite(p.at)&&p.at<=cutoff);
  const boy=points.length?Number(points[points.length-1].boy):historicalOdds?.points?.[0]?.boy??softmax(state.sexQ)[0];
- out.textContent=historicalTime(start)+' · Boy '+priceTag(boy)+' / Girl '+priceTag(1-boy)+' · Boy volume '+formatSP(hour?.sp?.[0])+' ('+asShares(hour?.shares?.[0])+' shares) · Girl volume '+formatSP(hour?.sp?.[1])+' ('+asShares(hour?.shares?.[1])+' shares)';
+ out.textContent=activityTime(start)+(activityRange==='all'?' UTC':'')+' · Boy '+priceTag(boy)+' / Girl '+priceTag(1-boy)+' · Boy volume '+formatSP(bucket?.sp?.[0])+' ('+asShares(bucket?.shares?.[0])+' shares) · Girl volume '+formatSP(bucket?.sp?.[1])+' ('+asShares(bucket?.shares?.[1])+' shares)';
 }
-function drawSexVolume(){
+function drawDateVolume(){drawActivityVolume('date')}
+function drawSexVolume(){drawActivityVolume('sex');selectedBucketSummary()}
+function drawActivityVolume(market){
  if(!state.current)return;
- const metric=volumeMetric.sex,raw=Array.isArray(sexHourlyVolume)?sexHourlyVolume:[];
- const svgEl=$('sexVolumeChart');
- const [start,end]=hourlyBounds(),totalHours=Math.floor((end-start)/3600000)+1;
- const byHour=new Map(raw.map(v=>[Date.parse(v.hour),v]));
- const value=(v,i)=>Math.max(0,Number(metric==='sp'?v?.sp?.[i]:v?.shares?.[i])||0);
- const max=Math.max(1,...raw.map(v=>value(v,0)+value(v,1)));
- const slotWidth=480/Math.max(1,totalHours),w=Math.max(.5,Math.min(22,slotWidth*.85));
- const x=ms=>10+480*(ms-start+1800000)/(totalHours*3600000);
+ const metric=volumeMetric[market],svgEl=$(market+'VolumeChart');
+ const [start,end]=activityBounds(),interval=activityInterval(),minute=activityRange==='24h';
+ $(market+'VolumeTitle').textContent=minute?'Trading volume by minute':'Trading volume by day';
+ $(market+'VolumeCaption').textContent='Buy + sell volume'+(market==='date'?' · all birthday contract types':'')+' · '+(minute?'last 24 hours, including zero-trade minutes':'all time, including zero-trade days (UTC)');
+ svgEl.setAttribute('aria-label',(minute?'Minute':'Daily')+' trading volume'+(market==='sex'?' by Boy and Girl':' for all birthday contracts')+', including buys and sells');
+ $(market+'VolumeFirst').textContent=activityTime(start);
+ $(market+'VolumeLast').textContent=activityTime(end);
+ updateVolumeToggles();
+ if(!activityData){svgEl.innerHTML='<text x="250" y="60" text-anchor="middle" font-size="12" fill="#8da5c6">'+(activityError?'Volume unavailable':'Loading volume…')+'</text>';svgEl.onclick=null;return}
+ const buckets=activityBuckets(market);
+ const value=(v,i)=>Math.max(0,Number(metric==='sp'?v.sp[i]:v.shares[i])||0);
+ const max=buckets.reduce((peak,v)=>Math.max(peak,value(v,0)+value(v,1)),1);
  const baseline=100,scale=88/max;
  let svg='<path d="M0 100H500 M0 56H500 M0 12H500" stroke="#293b57" stroke-dasharray="4 6" fill="none"/>';
  svg+='<text x="492" y="10" font-size="10" text-anchor="end" fill="#8da5c6">'+(metric==='sp'?formatSP(max):asShares(max)+' shares')+' max</text>';
- // One slot per elapsed hour, including hours with zero volume.
- for(let i=0;i<totalHours;i++){
-  const ms=start+i*3600000,v=byHour.get(ms),cx=x(ms),boy=value(v,0),girl=value(v,1);
+ for(const bucket of buckets){
+  const cx=activityX(bucketCenter(bucket.at)),slot=480*(Math.min(end,bucket.at+interval)-Math.max(start,bucket.at))/Math.max(1,end-start);
+  const width=Math.min(22,Math.max(.25,slot*.85)),boy=value(bucket,0),girl=value(bucket,1);
+  if(boy+girl===0)continue;
   const boyH=boy*scale,girlH=girl*scale;
-  if(boyH>0)svg+='<rect x="'+(cx-w/2).toFixed(2)+'" y="'+(baseline-boyH).toFixed(2)+'" width="'+w.toFixed(2)+'" height="'+Math.max(.75,boyH).toFixed(2)+'" rx=".5" fill="#64a1ff"/>';
-  if(girlH>0)svg+='<rect x="'+(cx-w/2).toFixed(2)+'" y="'+(baseline-boyH-girlH).toFixed(2)+'" width="'+w.toFixed(2)+'" height="'+Math.max(.75,girlH).toFixed(2)+'" rx=".5" fill="#e58ac4"/>';
+  const title=activityTime(bucket.at)+(minute?'':' UTC')+' · '+formatSP(bucket.sp[0]+bucket.sp[1])+' traded · '+asShares(bucket.shares[0]+bucket.shares[1])+' shares';
+  svg+='<g><title>'+safe(title)+'</title>';
+  if(boyH>0)svg+='<rect x="'+(cx-width/2).toFixed(2)+'" y="'+(baseline-boyH).toFixed(2)+'" width="'+width.toFixed(2)+'" height="'+Math.max(.75,boyH).toFixed(2)+'" fill="#64a1ff"/>';
+  if(girlH>0)svg+='<rect x="'+(cx-width/2).toFixed(2)+'" y="'+(baseline-boyH-girlH).toFixed(2)+'" width="'+width.toFixed(2)+'" height="'+Math.max(.75,girlH).toFixed(2)+'" fill="#e58ac4"/>';
+  svg+='</g>';
  }
- if(selectedHour!==null)svg+='<path d="M'+x(selectedHour).toFixed(2)+' 12V102" stroke="#f5f8ff" stroke-width="2" stroke-dasharray="3 3" pointer-events="none"/>';
+ if(market==='sex'&&selectedBucket!==null)svg+='<path d="M'+activityX(bucketCenter(selectedBucket)).toFixed(2)+' 12V102" stroke="#f5f8ff" stroke-width="2" stroke-dasharray="3 3" pointer-events="none"/>';
+ if(!buckets.some(v=>value(v,0)+value(v,1)>0))svg+='<text x="250" y="60" text-anchor="middle" font-size="12" fill="#8da5c6">'+(minute?'No trades in the last 24 hours':'No trades yet')+'</text>';
  svgEl.innerHTML=svg;
- svgEl.onclick=event=>chartHourAtEvent(event,svgEl);
- selectedHourSummary();
- $('sexVolumeFirst').textContent=historicalTime(start);
- $('sexVolumeLast').textContent=historicalTime(end);
- updateVolumeToggles();
+ svgEl.onclick=market==='sex'?event=>chartBucketAtEvent(event,svgEl):null;
 }
-async function loadSexVolumeHistory(){
- if(!state.current)return;
- try{
-  const response=await fetch('/api/sex-volume-history',{cache:'no-store'});
-  if(!response.ok)throw Error('Unavailable');
-  const data=await response.json();
-  if(!Array.isArray(data.hours))throw Error('Invalid hourly volume');
-  sexHourlyVolume=data.hours;drawSexVolume();drawHistoricalOdds();
- }catch(e){console.warn('Could not load sex trading volume',e)}
+function updateActivityViews(){
+ for(const range of ['24h','all']){
+  const button=$('activityRange'+(range==='24h'?'24h':'All'));
+  button.classList.toggle('active',activityRange===range);
+  button.setAttribute('aria-pressed',String(activityRange===range));
+ }
+ $('historyHint').textContent='Price history · tap anywhere to inspect a '+(activityRange==='24h'?'minute':'day');
+ drawHistoricalOdds();drawSexVolume();drawDateVolume();renderRecentTrades();
 }
 
 let historicalOdds=null,historyBusy=false;

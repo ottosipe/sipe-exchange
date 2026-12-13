@@ -45,7 +45,7 @@ async function loadWagerTotals(){
   if(!res.ok)throw Error('Trade volume unavailable');
   const info=await res.json();
   if(!Array.isArray(info.sex)||info.sex.length!==2||!Array.isArray(info.date)||info.date.length!==30)throw Error('Invalid volume statistics');
-  wagers=info;renderWagerTotals();loadSexVolumeHistory();loadAcquisitionCosts();
+  wagers=info;renderWagerTotals();loadAcquisitionCosts();
  }catch(e){console.warn('Could not refresh volume statistics',e)}
 }
 async function loadAcquisitionCosts(){
@@ -70,21 +70,33 @@ function toggleRecentTrades(market){
  button.setAttribute('aria-expanded',String(opening));
  wrapper.classList.toggle('is-open',opening);
 }
-async function loadRecentTrades(){
- if(!state.current)return;
- try{
-  const res=await fetch('/api/trades',{cache:'no-store'});
-  if(!res.ok)throw Error('Trades unavailable');
-  const data=await res.json();
-  loadWagerTotals();
-  for(const key of ['sex','date']){
-   const entries=[...(data.trades||[]),...(key==='date'?dateExtraTrades:[])].filter(t=>t.market===key).sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).slice(0,12);
-   $(key+'Recent').innerHTML=entries.length?entries.map(t=>tradeLine(t,false)).join(''):'<div class="sub" style="padding:10px 0">No trades yet. Be the first!</div>';
-  }
- }catch(e){
-  for(const key of ['sex','date'])$(key+'Recent').innerHTML='<div class="sub">Recent trades unavailable.</div>';
+function renderRecentTrades(){
+ for(const market of ['sex','date']){
+  $(market+'RecentLabel').textContent='Recent trades · '+(activityRange==='24h'?'24 hours':'All time');
+  if(!activityData){$(market+'Recent').innerHTML='<div class="sub">'+(activityError?'Recent trades unavailable.':'Loading trades…')+'</div>';continue}
+  const [start,end]=activityBounds();
+  const entries=activityData.trades.filter(t=>t.market===market&&SipeActivity.inRange(t,start,end));
+  $(market+'Recent').innerHTML=entries.length?entries.map(t=>tradeLine(t,false)).join(''):'<div class="sub" style="padding:10px 0">'+(activityRange==='24h'?'No trades in the last 24 hours.':'No trades yet. Be the first!')+'</div>';
  }
 }
+let activityRequest=0;
+async function loadRecentTrades(){
+ if(!state.current)return;
+ const request=++activityRequest,range=activityRange;
+ try{
+  const res=await fetch('/api/trades?range='+range,{cache:'no-store'});
+  if(!res.ok)throw Error('Trades unavailable');
+  const data=await res.json();
+  if(request!==activityRequest||range!==activityRange)return;
+  if(!Array.isArray(data.trades)||data.range!==range||!Number.isFinite(data.start)||!Number.isFinite(data.end))throw Error('Invalid trading activity');
+  activityData=data;activityError=false;
+  updateActivityViews();loadWagerTotals();
+ }catch(e){
+  if(request!==activityRequest||range!==activityRange)return;
+  activityData=null;activityError=true;updateActivityViews();
+ }
+}
+
 function openUserTrades(id){
  if(!state.users[id])return;
  shownTradeUser=id;historyOffset=0;historyRecords=[];
