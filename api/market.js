@@ -62,6 +62,7 @@ module.exports=async function handler(req,res){
    state.dateWindowVersion=2;changed=true;
   }
   if(await Liquidity.synchronizeLiquidity(state,client))changed=true;
+  if(Weight.initializeOdds(state,liquidity(state)))changed=true;
   let id=await Auth.sessionUser(client,req);
   if(req.method==='POST'){
    const b=body;

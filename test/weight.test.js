@@ -65,12 +65,12 @@ test('weight trades enforce authentication, origin, valid outcomes, cash and hol
  }finally{await h.close()}
 });
 
-test('legacy state gets empty weight inventory without changing balances or other markets; signup preserves weight odds',async()=>{
+test('legacy state gets normal weight odds without changing balances or other markets; signup preserves weight odds',async()=>{
  const h=await createHarness();
  try{
   const {session,response}=await h.signIn(),id=response.body.current;
   let s=(await h.query('SELECT data FROM babymarket_state')).rows[0].data;
-  delete s.weightQ;const user=JSON.stringify(s.users[id]),date=JSON.stringify(s.dateQ),sex=JSON.stringify(s.sexQ);
+  delete s.weightQ;delete s.weightPriorVersion;const user=JSON.stringify(s.users[id]),date=JSON.stringify(s.dateQ),sex=JSON.stringify(s.sexQ);
   await h.query('UPDATE babymarket_state SET data=$1',[JSON.stringify(s)]);
   const migrated=await h.request(null,{cookie:session});assert.equal(migrated.body.weightQ.length,Weight.SIZE);
   s=(await h.query('SELECT data FROM babymarket_state')).rows[0].data;
@@ -91,8 +91,9 @@ test('browser quotes, portfolios, holdings and simulation use the same weight ou
  const run=code=>vm.runInContext(code,context);
  run("state.current='u';state.users.u={cash:900,sex:[0,0],date:Array(30).fill(0),weightBefore:Array(SipeWeight.SIZE).fill(0),weightExact:Array(SipeWeight.SIZE).fill(0),weightAfter:Array(SipeWeight.SIZE).fill(0)};state.users.u.weightBefore[65]=10;state.users.u.weightExact[65]=20;state.users.u.weightAfter[65]=30;tradeMarket='weight';tradeMode='buy';tradeContractType='exact'");
  const quote=run('quoteShares(100)');near(quote.value,100);
- near(Pricing.delta(Array(Weight.SIZE).fill(0),[65],quote.shares,1000),100);
- near(run('portfolio(user())'),900+10*66/131+20/131+30*66/131);
+ near(Pricing.delta(Weight.initialInventory(1000),[65],quote.shares,1000),100);
+ const p=Weight.initialProbabilities(),contract=type=>Weight.indices(type,65).reduce((sum,i)=>sum+p[i],0);
+ near(run('portfolio(user())'),900+10*contract('before')+20*contract('exact')+30*contract('after'));
  assert.equal(run("settlementPortfolio(user(),{sex:0,birth:'2027-01-27',weight:128})"),960);
  assert.equal(run("settlementPortfolio(user(),{sex:0,birth:'2027-01-27',weight:127})"),910);
  assert.equal(run("settlementPortfolio(user(),{sex:0,birth:'2027-01-27',weight:129})"),930);
@@ -100,4 +101,51 @@ test('browser quotes, portfolios, holdings and simulation use the same weight ou
  assert.equal(run('selectedTradeHoldings()'),20);
  assert.equal(run("sellPositions().filter(p=>p.market==='weight').length"),3);
  assert.equal(run("tradeOutcomeLabel({market:'weight',outcome:65,contractType:'after'})"),'8 lb 0 oz or more');
+});
+
+
+test('normal starting odds integrate ounce intervals and preserve tail mass at every liquidity',()=>{
+ const probabilities=Weight.initialProbabilities(),center=Weight.index(Weight.PRIOR_MEAN);
+ near(probabilities.reduce((a,p)=>a+p,0),1);
+ assert.ok(probabilities.every(p=>Number.isFinite(p)&&p>0));
+ assert.equal(probabilities.indexOf(Math.max(...probabilities)),center);
+ for(let offset=1;offset<=32;offset++)near(probabilities[center-offset],probabilities[center+offset]);
+ const withinOneSD=probabilities.slice(center-Weight.PRIOR_SD,center+Weight.PRIOR_SD+1).reduce((a,p)=>a+p,0);
+ assert.ok(withinOneSD>.68&&withinOneSD<.70);
+ assert.ok(probabilities[0]>.007&&probabilities[0]<.009);
+ assert.ok(probabilities.at(-1)>.00008&&probabilities.at(-1)<.00011);
+ for(const b of [1000,6308.724118235002]){
+  const q=Weight.initialInventory(b);assert.ok(q.every(Number.isFinite));
+  Pricing.softmax(q,b).forEach((p,i)=>near(p,probabilities[i]));
+ }
+});
+
+test('normal initialization is idempotent and never reprices trades, holdings, or custom odds',()=>{
+ const fresh={users:{u:{cash:500,sex:[1,2],date:[3]}},sexQ:[1,2],dateQ:[3,4],weightQ:Array(Weight.SIZE).fill(0)};
+ const before=JSON.stringify({users:fresh.users,sexQ:fresh.sexQ,dateQ:fresh.dateQ});
+ assert.equal(Weight.initializeOdds(fresh,2000),true);
+ assert.equal(JSON.stringify({users:fresh.users,sexQ:fresh.sexQ,dateQ:fresh.dateQ}),before);
+ const initialized=JSON.stringify(fresh);assert.equal(Weight.initializeOdds(fresh,2000),false);assert.equal(JSON.stringify(fresh),initialized);
+ for(const state of [
+  {weightQ:Array(Weight.SIZE).fill(0),weightTrades:[{side:'buy'},{side:'sell'}]},
+  {weightQ:Array(Weight.SIZE).fill(0),users:{u:{weightExact:[1]}}},
+  {weightQ:Array.from({length:Weight.SIZE},(_,i)=>i)},
+ ]){const original=JSON.stringify(state);assert.equal(Weight.initializeOdds(state,2000),false);assert.equal(JSON.stringify(state),original)}
+});
+
+test('existing untouched markets receive the prior once and direct trades use the same starting odds',async t=>{
+ const h=await createHarness();t.after(()=>h.close());
+ const {session,response}=await h.signIn(),id=response.body.current;
+ const reset=async()=>{const s=(await h.query('SELECT data FROM babymarket_state WHERE id=1')).rows[0].data;s.weightQ=Array(Weight.SIZE).fill(0);delete s.weightPriorVersion;await h.query('UPDATE babymarket_state SET data=$1 WHERE id=1',[JSON.stringify(s)]);return s};
+ await reset();const seeded=(await h.request(null,{cookie:session})).body;
+ Pricing.softmax(seeded.weightQ,seeded.liquidity).forEach((p,i)=>near(p,Weight.initialProbabilities()[i]));
+ assert.equal(JSON.stringify(seeded.users[id]),JSON.stringify(response.body.users[id]));
+ assert.deepEqual((await h.request()).body.weightQ,seeded.weightQ);
+ await reset();const k=Weight.index(Weight.PRIOR_MEAN);
+ const buy=await h.request({contractType:'exact',mode:'buy',amount:25,outcome:k},{route:'weight-contract',cookie:session});assert.equal(buy.code,200);
+ const traded=(await h.request()).body;const expected=Weight.initialInventory(traded.liquidity);expected[k]+=buy.body.trade.shares;
+ traded.weightQ.forEach((q,i)=>near(q,expected[i]));
+ const stored=(await h.query('SELECT data FROM babymarket_state WHERE id=1')).rows[0].data;delete stored.weightPriorVersion;
+ await h.query('UPDATE babymarket_state SET data=$1 WHERE id=1',[JSON.stringify(stored)]);
+ assert.deepEqual((await h.request()).body.weightQ,traded.weightQ);
 });

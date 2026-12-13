@@ -1,4 +1,4 @@
-let weightCutoff=SipeWeight.index(128),weightContractType='exact';
+let weightCutoff=SipeWeight.index(SipeWeight.PRIOR_MEAN),weightContractType='exact';
 function weightPrice(k,type='exact'){
  const prices=softmax(state.weightQ);
  return SipeWeight.indices(type,k).reduce((sum,i)=>sum+prices[i],0);

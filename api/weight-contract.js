@@ -43,6 +43,7 @@ module.exports=async function handler(req,res){
   if(!s||!Array.isArray(s.weightQ)||s.weightQ.length!==SIZE||!s.users?.[userId])fail('Market unavailable',409);
   await Liquidity.synchronizeLiquidity(s,client);
   const depth=Liquidity.liquidity(s);
+  Weight.initializeOdds(s,depth);
   const u=s.users[userId],ix=Weight.indices(type,outcome),key=Weight.key(type),basisKey=key+'Basis';
   if(!Array.isArray(u[key]))u[key]=Array(SIZE).fill(0);
   if(!Array.isArray(u[basisKey]))u[basisKey]=Array(SIZE).fill(null);

@@ -44,3 +44,7 @@ The weight market uses the same inclusive contract structure: OR LESS, EXACTLY, 
 Winning shares pay one Sipe Point (§) each.
 
 This public repository contains application source, but not production database rows, player records, live trades, session tokens, or environment variables.
+
+Weight odds start from a normal prior with mean **7 lb 2 oz (114 oz)** and standard deviation **1 lb 5 oz (21 oz)**. These are rounded approximations from the CDC [Births: Final Data for 2024, Table 11, all races and origins](https://www.cdc.gov/nchs/data/nvsr/nvsr75/nvsr75-02.pdf#page=38). Using the reported percentages at 500 g band midpoints (250, 750, …, 5,250 g, including representative midpoints for the open tails) gives about 3,244 g mean and 600 g standard deviation. This is a game starting prior, not an exact fit to the population distribution or a prediction for this particular baby.
+
+The prior integrates the normal CDF over each rounded one-ounce interval, retaining all probability below/above the selectable range in the two tail buckets. LMSR starts at `q_i = b * log(p_i / max(p))`. Initialization runs once at the current liquidity, only for missing/flat inventory with no weight trades or holdings. Existing traded or non-flat markets keep their odds; balances, positions, and other markets are unchanged. Trades and supply-based liquidity adjustments continue normally afterward.

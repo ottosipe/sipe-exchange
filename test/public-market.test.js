@@ -44,14 +44,14 @@ test('anonymous visitors see the live market and trades; every reader and auth r
  assert.deepEqual(guest.sexQ,buy.body.sexQ);
  assert.equal(guest.users[id].name,'Market Player');
  assert.equal(guest.users[id].relationship,'Friend');
- assert.equal(guest.users[id].cash,935);
+ assert.ok(Math.abs(guest.users[id].cash-935)<1e-8);
  const recent=(await h.request(null,{route:'trades',query:{range:'all'}})).body.trades;
  assert.equal(recent.length,3);assert.ok(recent.every(t=>t.name==='Market Player'));
  assert.ok(recent.some(t=>t.contractType==='exact'));
  privateFieldsAbsent((await h.request(null,{route:'trades',query:{user:id}})).body);
  const logout=await h.request({action:'logout'},{cookie:login.session});
  assert.equal(logout.body.current,null);privateFieldsAbsent(logout.body);
- assert.equal(logout.body.users[id].cash,935);
+ assert.ok(Math.abs(logout.body.users[id].cash-935)<1e-8);
 });
 test('anonymous and expired sessions cannot buy or sell on any trading API',async t=>{
  const h=await createHarness();t.after(()=>h.close());const login=await h.signIn();
