@@ -1,6 +1,22 @@
 
 const START=1000,dates=Array.from({length:30},(_,i)=>new Date(Date.UTC(2027,0,13+i)).toISOString().slice(0,10));const $=id=>document.getElementById(id);let state={users:{},current:null,sexQ:[0,0],dateQ:Array(30).fill(0),history:[],liquidity:1000,economy:{participants:0,issuedSP:0}};let selectedSex=null,cutoff=14,dateContractType='exact',tradeContractType='exact',tradeMarket='sex',tradeMode='buy',sellMaxFullShares=null;let dateExtraTrades=[],dateExtraPositions={};let settlementPreview=null;const f=n=>'§'+Math.round(n).toLocaleString();const label=s=>new Date(s+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});const safe=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const user=()=>state.users[state.current];
 function marketLiquidity(){return Number(state.liquidity)||SipePricing.marketLiquidity(Number(state.economy?.issuedSP||1000))}function softmax(q){return SipePricing.softmax(q,marketLiquidity())}function cost(q){return SipePricing.cost(q,marketLiquidity())}function datePrice(k,type='before'){const dp=softmax(state.dateQ);return dp.reduce((sum,v,i)=>sum+((type==='exact'?i===k:type==='after'?i>=k:i<=k)?v:0),0)}
+function marketOutlook(){
+ const sex=softmax(state.sexQ),birthday=softmax(state.dateQ);
+ const leading=sex[0]>=.5?0:1;
+ // Daily buckets start January 13. Represent the open-ended tails by
+ // January 13 and February 12, so the displayed mean is an approximation.
+ const meanDay=birthday.reduce((sum,probability,index)=>sum+probability*index,0);
+ return {sex,leading,expectedDate:Date.UTC(2027,0,13+Math.round(meanDay))};
+}
+function renderMarketOutlook(){
+ const outlook=marketOutlook(),names=['Boy','Girl'];
+ const percent=value=>(value*100).toLocaleString('en-US',{maximumFractionDigits:1})+'%';
+ $('sexOutlook').setAttribute('data-outcome',names[outlook.leading].toLowerCase());
+ $('sexOutlookValue').textContent=percent(outlook.sex[outlook.leading])+' '+names[outlook.leading];
+ $('sexOutlookOther').textContent=percent(outlook.sex[1-outlook.leading])+' '+names[1-outlook.leading];
+ $('dateOutlookValue').textContent=new Date(outlook.expectedDate).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+}
 function extraDateVolume(k){const result=emptyVolume();for(const trade of dateExtraTrades){if(Number(trade.outcome)!==k)continue;result.spTraded+=Number(trade.points)||0;result.sharesTraded+=Number(trade.shares)||0;if(trade.side==='buy'){result.buySP+=Number(trade.points)||0;result.buyShares+=Number(trade.shares)||0}else{result.sellSP+=Number(trade.points)||0;result.sellShares+=Number(trade.shares)||0}}return result}
 function selectDateType(type){if(!['before','after','exact'].includes(type))return;dateContractType=type;render()}
 function dateTypeLabel(type){return type==='after'?'On or after':type==='exact'?'Exact day':'On or before'}

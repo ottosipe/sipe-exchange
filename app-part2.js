@@ -63,9 +63,25 @@ function resetSettlement(){
  render();
 }
 let leaderboardSort='sp',leaderboardLimit=5;
+function setPortfolioTab(tab){
+ if(!['portfolio','leaderboard'].includes(tab))return;
+ for(const name of ['portfolio','leaderboard']){
+  const selected=name===tab,button=$(name+'Tab');
+  button.classList.toggle('active',selected);
+  button.setAttribute('aria-selected',String(selected));
+  button.tabIndex=selected?0:-1;
+  $(name+'Panel').hidden=!selected;
+ }
+}
+function portfolioTabKey(event){
+ if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+ event.preventDefault();
+ const name=event.key==='Home'?'portfolio':event.key==='End'?'leaderboard':event.target.id==='portfolioTab'?'leaderboard':'portfolio';
+ setPortfolioTab(name);$(name+'Tab').focus();
+}
 function setLeaderboardSort(sort){if(!['sp','joined'].includes(sort))return;leaderboardSort=sort;leaderboardLimit=5;render()}
 function showMoreLeaders(){leaderboardLimit+=5;render()}
-function render(){if(!user())return;const sim=settlementPreview,value=u=>sim?settlementPortfolio(u,sim):portfolio(u);let sp=softmax(state.sexQ),p=datePrice(cutoff,dateContractType);$('account').textContent=user().name+' · '+spExact(value(user()));$('account').setAttribute('aria-label','View your trade history · '+user().name+' · '+(sim?'Simulated ':'')+spExact(value(user())));$('greeting').textContent=user().name;$('portfolioRelationship').textContent=user().relationship;$('cash').textContent=spExact(user().cash);$('netWorth').textContent=spExact(value(user()));$('portfolioMode').textContent=sim?'PORTFOLIO · SIMULATED':'PORTFOLIO';$('boyOdds').textContent=priceTag(sp[0]);$('girlOdds').textContent=priceTag(sp[1]);$('boyProbability').textContent=payoutRatio(sp[0]);$('girlProbability').textContent=payoutRatio(sp[1]);$('boy').classList.toggle('active',selectedSex==='Boy');$('girl').classList.toggle('active',selectedSex==='Girl');{const k=cutoff;$("dateExactDay").textContent=label(dates[k]);for(const [type,suffix] of [['before','Before'],['exact','Exact'],['after','After']]){const price=datePrice(k,type);$('datePrice'+suffix).textContent=priceTag(price);$('datePayout'+suffix).textContent=payoutRatio(price)}}for(const [type,id] of [['before','dateTypeBefore'],['exact','dateTypeExact'],['after','dateTypeAfter']]){$(id).classList.toggle('active',dateContractType===type);$(id).setAttribute('aria-pressed',String(dateContractType===type))}renderWagerTotals();$('cutoff').value=cutoff;
+function render(){if(!user())return;renderMarketOutlook();const sim=settlementPreview,value=u=>sim?settlementPortfolio(u,sim):portfolio(u);let sp=softmax(state.sexQ),p=datePrice(cutoff,dateContractType);$('account').textContent=user().name+' · '+spExact(value(user()));$('account').setAttribute('aria-label','View your trade history · '+user().name+' · '+(sim?'Simulated ':'')+spExact(value(user())));$('greeting').textContent=user().name;$('portfolioRelationship').textContent=user().relationship;$('cash').textContent=spExact(user().cash);$('netWorth').textContent=spExact(value(user()));$('portfolioMode').textContent=sim?'PORTFOLIO · SIMULATED':'PORTFOLIO';$('boyOdds').textContent=priceTag(sp[0]);$('girlOdds').textContent=priceTag(sp[1]);$('boyProbability').textContent=payoutRatio(sp[0]);$('girlProbability').textContent=payoutRatio(sp[1]);$('boy').classList.toggle('active',selectedSex==='Boy');$('girl').classList.toggle('active',selectedSex==='Girl');{const k=cutoff;$("dateExactDay").textContent=label(dates[k]);for(const [type,suffix] of [['before','Before'],['exact','Exact'],['after','After']]){const price=datePrice(k,type);$('datePrice'+suffix).textContent=priceTag(price);$('datePayout'+suffix).textContent=payoutRatio(price)}}for(const [type,id] of [['before','dateTypeBefore'],['exact','dateTypeExact'],['after','dateTypeAfter']]){$(id).classList.toggle('active',dateContractType===type);$(id).setAttribute('aria-pressed',String(dateContractType===type))}renderWagerTotals();$('cutoff').value=cutoff;
 drawHistoricalOdds();drawDateDots();drawDateVolume();drawSexVolume();
 $('leaderboardMode').textContent=sim?'SIMULATED FINAL VALUE':'TOTAL VALUE';
 $('simRun').classList.toggle('hidden',!!sim);
