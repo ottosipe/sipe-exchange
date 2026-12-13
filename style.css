@@ -199,6 +199,19 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .outlook-stat:hover{border-color:#78abff;background:#1b3050}
 .outlook-stat:focus-visible{outline:2px solid #96c0ff;outline-offset:4px}
 .betting-market{scroll-margin-top:20px}
+.market-positions{border-top:1px solid #293952;margin-top:20px;padding-top:16px}
+.market-positions-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:6px}
+.market-positions-heading h3{margin:0;font-size:13px;font-weight:750}
+.market-positions-heading>span{font-size:11px;color:#94a9c9;white-space:nowrap}
+.market-position{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #253550}
+.market-position:last-child{border-bottom:0;padding-bottom:0}
+.market-position-info{display:grid;gap:4px;min-width:0;font-size:13px;line-height:1.4}
+.market-position-info strong{font-weight:650;overflow-wrap:anywhere}
+.market-position-info span{color:#94a9c9;font-size:12px}
+.market-position-value{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.market-position-sell{min-height:44px;padding:10px 13px;font-size:12px}
+.market-position-sell:focus-visible{outline:2px solid #83b3ff;outline-offset:3px}
+@media(max-width:400px){.market-position{gap:8px}.market-position-info,.market-position-value{font-size:12px}.market-position-sell{padding:10px}}
 html{scroll-behavior:smooth}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.outlook-stat{transition:none}}
 .outlook-value{font-size:clamp(23px,3.5vw,34px);font-weight:850;letter-spacing:-1px;line-height:1.2;color:#eef4ff}
