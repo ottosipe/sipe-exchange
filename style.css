@@ -226,3 +226,4 @@ html{scroll-behavior:smooth}
 
 .sim-field input{width:100%;min-width:0;box-sizing:border-box}
 @media(max-width:600px){.market-outlook{grid-template-columns:1fr}}
+#marketError:not(:empty){color:#ffaaa9;font-size:13px;margin-bottom:16px}

@@ -80,7 +80,7 @@ test('all-time API includes older ledger and birthday trades; user history stays
  assert.ok(queries.at(-1).sql.includes('WHERE user_id=$1'));
  assert.ok(!queries.at(-1).sql.includes('created_at >='));
  assert.equal((await request({range:'invalid'})).code,400);
- assert.equal((await request({},'')).code,401);
+ assert.equal((await request({},'')).code,200);
 });
 
 function frontendHarness(){

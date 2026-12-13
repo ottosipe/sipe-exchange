@@ -1,5 +1,4 @@
 const {Pool}=require('pg');
-const Auth=require('../lib/auth');
 const pool=new Pool({connectionString:process.env.POSTGRES_URL||process.env.DATABASE_URL,max:3,idleTimeoutMillis:10000,connectionTimeoutMillis:9000});
 module.exports=async function(req,res){
  res.setHeader('Cache-Control','no-store, max-age=0');
@@ -7,11 +6,9 @@ module.exports=async function(req,res){
  let client;
  try{
   client=await pool.connect();
-  const userId=await Auth.sessionUser(client,req);
-  if(!userId)return res.status(401).json({error:'Sign in required'});
   const stateRes=await client.query('SELECT data FROM babymarket_state WHERE id=1');
   const state=stateRes.rows[0]?.data;
-  if(!state?.users?.[userId])return res.status(401).json({error:'Sign in required'});
+  if(!state)return res.status(503).json({error:'Market unavailable'});
   const trades=await client.query('SELECT user_id,market,outcome,side,shares,points FROM babymarket_trades ORDER BY id ASC');
   const ledger=Object.create(null);
   for(const t of trades.rows){

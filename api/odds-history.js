@@ -1,6 +1,5 @@
 
 const {Pool}=require('pg');
-const Auth=require('../lib/auth');
 const Pricing=require('../pricing');
 const pool=new Pool({connectionString:process.env.POSTGRES_URL||process.env.DATABASE_URL,max:3,idleTimeoutMillis:10000,connectionTimeoutMillis:9000});
 module.exports=async function(req,res){
@@ -9,11 +8,9 @@ module.exports=async function(req,res){
  let client;
  try{
   client=await pool.connect();
-  const userId=await Auth.sessionUser(client,req);
-  if(!userId)return res.status(401).json({error:'Sign in required'});
   const stateRow=await client.query('SELECT data FROM babymarket_state WHERE id=1');
   const state=stateRow.rows[0]?.data;
-  if(!state?.users?.[userId])return res.status(401).json({error:'Sign in required'});
+  if(!state)return res.status(503).json({error:'Market unavailable'});
   // Reproduce each inventory rescaling at the exact trade-ledger boundary.
   // A liquidity change must not change price or alter any actual trade.
   const ledger=await client.query('SELECT id,market,outcome,side,shares,created_at FROM babymarket_trades ORDER BY id ASC');

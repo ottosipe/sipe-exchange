@@ -23,7 +23,7 @@
   return Object.fromEntries(types.flatMap(type=>{
    const field=key(type);
    return [[field,Array.from({length:SIZE},(_,i)=>Number(user[field]?.[i]||0))],
-    [field+'Basis',Array.from({length:SIZE},(_,i)=>user[field+'Basis']?.[i]??null)]];
+    [field+'Basis',Array.from({length:SIZE},(_,i)=>Number.isFinite(user[field+'Basis']?.[i])?user[field+'Basis'][i]:null)]];
   }));
  }
  return {MIN,MAX,SIZE,types,key,ounces,index,label,typeLabel,indices,wins,positions};

@@ -39,7 +39,6 @@ function renderWagerTotals(){
  renderWeightMarket();drawDateVolume();
 }
 async function loadWagerTotals(){
- if(!state.current)return;
  try{
   const res=await fetch('/api/volume',{cache:'no-store'});
   if(!res.ok)throw Error('Trade volume unavailable');
@@ -49,7 +48,6 @@ async function loadWagerTotals(){
  }catch(e){console.warn('Could not refresh volume statistics',e)}
 }
 async function loadAcquisitionCosts(){
- if(!state.current)return;
  try{
   const r=await fetch('/api/acquisition-costs',{cache:'no-store'});
   if(!r.ok)throw Error('Cost basis unavailable');
@@ -81,7 +79,6 @@ function renderRecentTrades(){
 }
 let activityRequest=0;
 async function loadRecentTrades(){
- if(!state.current)return;
  const request=++activityRequest,range=activityRange;
  try{
   const res=await fetch('/api/trades?range='+range,{cache:'no-store'});
@@ -131,23 +128,26 @@ async function loadUserTrades(more=false){
  }finally{btn.disabled=false}
 }
 function closeTrade(){$('tradeOverlay').classList.add('hidden')}
+let marketRefreshBusy=false;
 async function refresh(){
-try{
-const res=await fetch('/api/market',{cache:'no-store'}),data=await res.json();
-if(!res.ok)throw Error(data.error||'Could not load the market');
-state=data;if(state.current){$('gate').classList.add('hidden');mergeExtraPositions();render();await loadDateExtras();loadRecentTrades();fetchHistoricalOdds()}else $('gate').classList.remove('hidden');
-}catch(err){$('gateError').textContent='Market unavailable: '+err.message}
+ if(marketRefreshBusy)return;
+ const revision=authRevision;marketRefreshBusy=true;
+ try{
+  const res=await fetch('/api/market',{cache:'no-store'}),data=await res.json();
+  if(!res.ok)throw Error(data.error||'Could not load the market');
+  if(revision!==authRevision)return;
+  state=data;
+  if(state.current)$('gate').classList.add('hidden');else closeTrade();
+  $('marketError').textContent='';mergeExtraPositions();render();renderTrade();
+  await loadDateExtras();loadRecentTrades();fetchHistoricalOdds();
+ }catch(err){$('marketError').textContent='Market unavailable: '+err.message}
+ finally{marketRefreshBusy=false}
 }
 async function signOut(){
-try{const res=await fetch('/api/market',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});if(!res.ok)throw Error('Sign-out failed')}catch(e){alert('Could not sign out. Please try again.');return}
-closeUserTrades();closeTrade();state.current=null;$('gate').classList.remove('hidden');$('email').value='';resetLogin();
+ authRevision++;
+ try{const res=await fetch('/api/market',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});if(!res.ok)throw Error('Sign-out failed');state=await res.json()}catch(e){alert('Could not sign out. Please try again.');return}
+ authRevision++;closeUserTrades();closeTrade();loginBusy=false;closeLogin();mergeExtraPositions();render();
 }
 populateSettlementDates();
 refresh();
-setInterval(async()=>{
-if(!state.current)return;
-try{
-const res=await fetch('/api/market',{cache:'no-store'});
-if(res.ok){state=await res.json();if(state.current){mergeExtraPositions();render();renderTrade();loadDateExtras();loadRecentTrades();fetchHistoricalOdds()}else $('gate').classList.remove('hidden')}
-}catch(e){}
-},10000);
+setInterval(refresh,10000);

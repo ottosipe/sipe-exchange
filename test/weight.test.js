@@ -47,7 +47,7 @@ test('all weight contracts buy and fully sell with correct inventory, cash, cost
   const volume=Activity.buckets(activity.body.trades,'weight',0,Date.now(),Activity.DAY);
   near(volume.reduce((sum,b)=>sum+b.sp[0],0),150);
   const analytics=await h.request(null,{route:'analytics'});assert.equal(analytics.body.trades,6);
-  assert.equal((await h.request()).body.weightTrades.length,0);
+  assert.equal((await h.request()).body.weightTrades.length,6);
  }finally{await h.close()}
 });
 

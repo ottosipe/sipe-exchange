@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const crypto=require('node:crypto');
 const {createHarness}=require('../test-support/auth-harness');
 async function setup(t){const h=await createHarness();t.after(()=>h.close());return h}
-const protectedRoutes=['trades','volume','odds-history','acquisition-costs','sex-volume-history','wagers','date-contract'];
+const publicRoutes=['trades','volume','odds-history','acquisition-costs','sex-volume-history','wagers','date-contract'];
 
 test('email-only login is disabled; cross-site and non-JSON requests cannot mutate auth',async t=>{
  const h=await setup(t);
@@ -48,7 +48,7 @@ test('new users finish their profile after verification; codes are single-use an
  assert.equal((await h.request(null,{cookie:session,headers:{host:'preview.vercel.app',origin:'https://preview.vercel.app'}})).body.current,null);
  await h.query("UPDATE babymarket_sessions_verified SET expires_at=now()-interval '1 second'");
  assert.equal((await h.request(null,{cookie:session})).body.current,null);
- for(const route of protectedRoutes)assert.equal((await h.request(null,{route,cookie:session})).code,401,route);
+ for(const route of publicRoutes)assert.equal((await h.request(null,{route,cookie:session})).code,200,route);
 });
 
 test('returning users retain balances and positions; verified sessions authorize reads and trades',async t=>{
@@ -63,7 +63,7 @@ test('returning users retain balances and positions; verified sessions authorize
  const second=await h.signIn('player@example.test',{});
  assert.equal(second.response.code,200);assert.equal(second.response.body.current,id);
  assert.equal(JSON.stringify(second.response.body.users[id]),before);
- for(const route of protectedRoutes)assert.equal((await h.request(null,{route,cookie:second.session})).code,200,route);
+ for(const route of publicRoutes)assert.equal((await h.request(null,{route,cookie:second.session})).code,200,route);
  const dateTrade=await h.request({contractType:'exact',mode:'buy',outcome:14,amount:5},{route:'date-contract',cookie:second.session});
  assert.equal(dateTrade.code,200);
  assert.equal((await h.request({contractType:'exact',mode:'buy',outcome:14,amount:5},{route:'date-contract',cookie:second.session,headers:{origin:'https://evil.test'}})).code,403);
@@ -126,14 +126,14 @@ test('concurrent sends and code redemption do not double-send or create duplicat
  assert.equal((await h.query('SELECT * FROM babymarket_sessions_verified')).rowCount,1);
 });
 
-test('legacy sessions cannot read protected data or trade through either trading API',async t=>{
+test('legacy sessions can browse public data but cannot trade through either trading API',async t=>{
  const h=await setup(t);await h.request();
  const token='a'.repeat(64);
  await h.query('CREATE TABLE babymarket_sessions(token_hash text,user_id text)');
  await h.query('INSERT INTO babymarket_sessions VALUES($1,$2)',[crypto.createHash('sha256').update(token).digest('hex'),'legacy']);
  for(const cookie of ['bm_session='+token,'__Host-bm_session='+token,'other_cookie='+token]){
   assert.equal((await h.request(null,{cookie})).body.current,null);
-  for(const route of protectedRoutes)assert.equal((await h.request(null,{route,cookie})).code,401,route);
+  for(const route of publicRoutes)assert.equal((await h.request(null,{route,cookie})).code,200,route);
   assert.equal((await h.request({action:'trade',market:'sex',mode:'buy',outcome:0,amount:1},{cookie})).code,401);
   assert.equal((await h.request({contractType:'exact',mode:'buy',outcome:14,amount:1},{route:'date-contract',cookie})).code,401);
  }
