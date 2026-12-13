@@ -5,7 +5,7 @@ function tradeLine(t,singleUser=false){
  const top=(singleUser?'':'<span class="trade-name">'+name+'</span>')
    +'<span class="trade-side '+(buy?'buy':'sell')+'">'+(buy?'Buy':'Sell')+'</span>'
    +'<span class="trade-when">'+safe(tradeWhen(t.createdAt))+'</span>';
- const emoji=t.market==='sex'?(Number(t.outcome)===0?'💙':'🩷'):'📅';
+ const emoji=t.market==='sex'?(Number(t.outcome)===0?'💙':'🩷'):t.market==='weight'?'⚖️':'📅';
  const avg=shares>0?points/shares:null;
  return '<div class="trade-line market-entry">'
   +'<div class="trade-top">'+top+'</div>'
@@ -35,8 +35,8 @@ function renderWagerTotals(){
  const e=extraDateVolume(cutoff);const dateShares=dateContractType==='before'?sharesHeld('date',cutoff):extraSharesHeld(dateContractType,cutoff);const dateSpent=dateContractType==='before'?(wagers.date[cutoff]?.buySP||0):dateExtraTrades.filter(x=>x.contractType===dateContractType&&Number(x.outcome)===cutoff&&x.side==='buy').reduce((sum,x)=>sum+Number(x.points||0),0);$('dateSummary').textContent='📅 '+dateTypeLabel(dateContractType)+' '+label(dates[cutoff])+' · '+summarySpentShares(dateSpent,dateShares);
  $('sexMarketTotal').textContent='Market total: '+summarySpentShares(paidTotal('sex'),holdingsTotal('sex'));
  const extraBuy=dateExtraTrades.filter(t=>t.side==='buy').reduce((sum,t)=>sum+Number(t.points||0),0);const extraHeld=Object.values(state.users||{}).reduce((sum,u)=>sum+(u.dateAfter||[]).reduce((a,x)=>a+Number(x||0),0)+(u.dateExact||[]).reduce((a,x)=>a+Number(x||0),0),0);$('dateMarketTotal').textContent='Market total: '+summarySpentShares(paidTotal('date')+extraBuy,holdingsTotal('date')+extraHeld);
- $('marketEconomy').textContent='All markets: '+summarySpentShares(paidTotal('sex')+paidTotal('date')+extraBuy,holdingsTotal('sex')+holdingsTotal('date')+extraHeld);
- drawDateVolume();
+ $('marketEconomy').textContent='All markets: '+summarySpentShares(paidTotal('sex')+paidTotal('date')+extraBuy+weightTotals().spent,holdingsTotal('sex')+holdingsTotal('date')+extraHeld+weightTotals().held);
+ renderWeightMarket();drawDateVolume();
 }
 async function loadWagerTotals(){
  try{
@@ -69,7 +69,7 @@ function toggleRecentTrades(market){
  wrapper.classList.toggle('is-open',opening);
 }
 function renderRecentTrades(){
- for(const market of ['sex','date']){
+ for(const market of ['sex','date','weight']){
   $(market+'RecentLabel').textContent='Recent trades · '+(activityRange==='24h'?'24 hours':'All time');
   if(!activityData){$(market+'Recent').innerHTML='<div class="sub">'+(activityError?'Recent trades unavailable.':'Loading trades…')+'</div>';continue}
   const [start,end]=activityBounds();
@@ -120,7 +120,7 @@ async function loadUserTrades(more=false){
   if(shownTradeUser!==id)return;
   historyRecords.push(...(data.trades||[]));
   historyOffset=historyRecords.length;
-  const allHistory=[...historyRecords,...dateExtraTrades.filter(t=>t.userId===id)].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
+  const allHistory=[...historyRecords,...dateExtraTrades.filter(t=>t.userId===id),...(state.weightTrades||[]).filter(t=>t.userId===id)].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
   $('historyTrades').innerHTML=allHistory.length?allHistory.map(t=>tradeLine(t,true)).join(''):'<div class="sub" style="padding:14px 0">No trades yet.</div>';
   btn.classList.toggle('hidden',!data.hasMore);
  }catch(e){

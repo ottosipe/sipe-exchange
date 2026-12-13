@@ -22,7 +22,7 @@ async function synchronizeLiquidity(state,client){
  const next=liquidity(state);
  if(Math.abs(next-previous)<=1e-9)return false;
  const factor=next/previous;
- for(const field of ['sexQ','dateQ']){
+ for(const field of ['sexQ','dateQ',...(state.weightQ?['weightQ']:[])]){
   if(!Array.isArray(state[field])||!state[field].every(Number.isFinite))throw new Error('Invalid inventory '+field);
   state[field]=state[field].map(x=>x*factor);
  }

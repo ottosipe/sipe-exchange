@@ -205,7 +205,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .volume-toggle button:focus-visible{outline:2px solid #72aaff;outline-offset:2px}
 .recent-dropdown .trade-feed{max-height:480px;overflow-y:auto}
 
-.market-outlook{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0 0 24px}
+.market-outlook{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0 0 24px}
 .outlook-stat{display:flex;flex-direction:column;gap:9px;padding:22px 24px;min-width:0;border:1px solid #314669;border-radius:16px;background:linear-gradient(115deg,#182b48,#111c30);text-decoration:none;color:inherit;transition:border-color .15s,background .15s}
 .outlook-stat:hover{border-color:#78abff;background:#1b3050}
 .outlook-stat:focus-visible{outline:2px solid #96c0ff;outline-offset:4px}
@@ -224,4 +224,6 @@ html{scroll-behavior:smooth}
 
 #gate{overflow-y:auto}#gate .modal{max-height:calc(100dvh - 36px);overflow-y:auto}#codeActions{margin-top:16px}#loginCode{font-size:24px;letter-spacing:6px;font-variant-numeric:tabular-nums}#email[readonly]{color:#a7b8d3}
 
+.sim-field input{width:100%;min-width:0;box-sizing:border-box}
+@media(max-width:600px){.market-outlook{grid-template-columns:1fr}}
 #marketError:not(:empty){color:#ffaaa9;font-size:13px;margin-bottom:16px}

@@ -32,7 +32,7 @@ module.exports=async function(req,res){
        [new Date(start).toISOString(),new Date(end).toISOString()]
      );
      const entries=rows.rows.map(t=>Public.trade(t,users));
-     entries.push(...(result.rows[0].data.dateNewTrades||[]).filter(t=>Activity.inRange(t,start,end)).map(t=>Public.trade(t,users)));
+     entries.push(...[...(result.rows[0].data.dateNewTrades||[]),...(result.rows[0].data.weightTrades||[])].filter(t=>Activity.inRange(t,start,end)).map(t=>Public.trade(t,users)));
      entries.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
      return res.status(200).json({trades:entries,range,start,end,hasMore:false});
    }

@@ -2,19 +2,20 @@
 const {Pool}=require('pg');
 const crypto=require('crypto');
 const Pricing=require('../pricing');
+const Weight=require('../weight');
 const Liquidity=require('./liquidity');
 const Auth=require('../lib/auth');
 const Public=require('../lib/public-data');
 const LEGACY_B=180;
 const pool=new Pool({connectionString:process.env.POSTGRES_URL||process.env.DATABASE_URL,max:3,idleTimeoutMillis:10000,connectionTimeoutMillis:9000});
-function initial(){return {users:{},sexQ:[0,0],dateQ:Array(31).fill(0),dateWindowVersion:2,history:[]}}
+function initial(){return {users:{},sexQ:[0,0],dateQ:Array(31).fill(0),dateWindowVersion:2,weightQ:Array(Weight.SIZE).fill(0),history:[]}}
 const economy=Liquidity.economy;
 const liquidity=Liquidity.liquidity;
 function visible(s,id){
  const env=economy(s),b=liquidity(s);
  const users={};
- for(const [key,u] of Object.entries(s.users))users[key]=Public.user(u);
- return {users,current:id,sexQ:s.sexQ,dateQ:s.dateQ,history:(s.history||[]).map(Public.history),liquidity:b,economy:env};
+ for(const [key,u] of Object.entries(s.users))users[key]={...Public.user(u),...Weight.positions(u)};
+ return {users,current:id,sexQ:s.sexQ,dateQ:s.dateQ,weightQ:s.weightQ,weightTrades:(s.weightTrades||[]).map(t=>Public.trade(t,s.users)),history:(s.history||[]).map(Public.history),liquidity:b,economy:env};
 }
 function fail(message,status=400){const e=new Error(message);e.status=status;throw e}
 function recordMarketState(state,event){
@@ -46,6 +47,7 @@ module.exports=async function handler(req,res){
   const result=await client.query('SELECT data FROM babymarket_state WHERE id=1 FOR UPDATE');
   const state=result.rows[0].data;
   let changed=false;
+  if(!state.weightQ){state.weightQ=Array(Weight.SIZE).fill(0);changed=true;}
   if(state.dateWindowVersion!==2){
    if(!Array.isArray(state.dateQ)||state.dateQ.length!==30)fail('Date market version mismatch',500);
    const oldQ=state.dateQ;
@@ -60,6 +62,7 @@ module.exports=async function handler(req,res){
    state.dateWindowVersion=2;changed=true;
   }
   if(await Liquidity.synchronizeLiquidity(state,client))changed=true;
+  if(Weight.initializeOdds(state,liquidity(state)))changed=true;
   let id=await Auth.sessionUser(client,req);
   if(req.method==='POST'){
    const b=body;

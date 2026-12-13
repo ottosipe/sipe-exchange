@@ -1,6 +1,6 @@
 # Sipe Exchange
 
-A play-money prediction market for Baby Sipe's arrival date and sex.
+A play-money prediction market for Baby Sipe's arrival date, sex, and birth weight.
 
 Live site: https://sipe.exchange
 
@@ -39,6 +39,14 @@ Run `npm ci && npm test` to exercise the API against an isolated in-memory Postg
 - EXACT: selected date only
 - ON OR AFTER: includes the selected date and all later dates
 
+The weight market uses the same inclusive contract structure: OR LESS, EXACTLY, and OR MORE. Select 5 lb 8 oz through 10 lb 0 oz in one-ounce steps. Birth weight rounds to the nearest ounce; the full inventory retains all weights outside the selectable range. All weight contracts share a single LMSR inventory and appear in portfolios, activity, and settlement previews. Existing accounts receive zero weight holdings, preserving their balances and other positions.
+
 Winning shares pay one Sipe Point (§) each.
 
 This public repository contains application source, but not production database rows, player records, live trades, session tokens, or environment variables.
+
+Weight odds start from a normal prior with mean **7 lb 2 oz (114 oz)** and standard deviation **1 lb 5 oz (21 oz)**. These are rounded approximations from the CDC [Births: Final Data for 2024, Table 11, all races and origins](https://www.cdc.gov/nchs/data/nvsr/nvsr75/nvsr75-02.pdf#page=38). Using the reported percentages at 500 g band midpoints (250, 750, …, 5,250 g, including representative midpoints for the open tails) gives about 3,244 g mean and 600 g standard deviation. This is a game starting prior, not an exact fit to the population distribution or a prediction for this particular baby.
+
+The prior integrates the normal CDF over each rounded one-ounce interval, retaining the full distribution with open tail buckets below 4 lb and above 12 lb. LMSR starts at `q_i = b * log(p_i / max(p))`. Initialization runs once at the current liquidity, only for missing/flat inventory with no weight trades or holdings. Existing traded or non-flat markets keep their odds; balances, positions, and other markets are unchanged. Trades and supply-based liquidity adjustments continue normally afterward.
+
+The selectable betting range is 5 lb 8 oz through 10 lb 0 oz. The lower bound approximates the [WHO 2,500 g low-birth-weight threshold](https://www.who.int/data/nutrition/nlis/info/low-birth-weight), rounded to whole ounces; the upper bound is a configured betting limit. These are not medical safety limits for an individual baby or mother. UI and API limit new buys to these endpoints; existing out-of-range positions remain sellable and settle under their original terms. The 131 inventory buckets, existing probabilities, and normal prior are unchanged.
