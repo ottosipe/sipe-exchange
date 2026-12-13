@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const Pricing=require('../pricing');
 const Liquidity=require('../api/liquidity');
 function state(count){return {users:Object.fromEntries(Array.from({length:count},(_,i)=>['u'+i,{}])),sexQ:[1000,300],dateQ:Array.from({length:31},(_,i)=>i*6)}}
-test('one player starts at 1000 and 28 players imply 5291.50',()=>{
+test('legacy 1,000-point issuance keeps the historical liquidity baseline',()=>{
  assert.equal(Pricing.marketLiquidity(1000),1000);
  assert.ok(Math.abs(Liquidity.liquidity(state(28))-5291.502622)<1e-5);
 });

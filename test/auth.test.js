@@ -37,7 +37,7 @@ test('new users finish their profile after verification; codes are single-use an
  assert.equal(missing.code,400);assert.equal(missing.body.needsProfile,true);
  const login=await h.request({action:'verify-code',code:sent.code,name:'Player',relationship:'Friend',email:'attacker@example.test'},{cookie:sent.cookie});
  assert.equal(login.code,200);assert.ok(login.body.current);
- assert.equal(login.body.users[login.body.current].cash,1000);
+ assert.equal(login.body.users[login.body.current].cash,1500);
  const stored=(await h.query('SELECT data FROM babymarket_state')).rows[0].data;
  assert.equal(stored.users[login.body.current].email,'player@example.test');
  assert.equal(login.body.users[login.body.current].email,undefined);

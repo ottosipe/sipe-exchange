@@ -40,7 +40,7 @@ test('all weight contracts buy and fully sell with correct inventory, cash, cost
    assert.deepEqual(s.sexQ,original.sexQ);assert.deepEqual(s.dateQ,original.dateQ);
    const sell=await trade(type,'sell',shares);assert.equal(sell.code,200);near(sell.body.trade.points,25);
    const sold=(await h.request(null,{cookie:session})).body;
-   near(sold.users[id].cash,1000);assert.equal(sold.users[id][key][k],0);assert.equal(sold.users[id][key+'Basis'][k],null);
+   near(sold.users[id].cash,1500);assert.equal(sold.users[id][key][k],0);assert.equal(sold.users[id][key+'Basis'][k],null);
   }
   const activity=await h.request(null,{route:'trades',cookie:session,query:{range:'all'}});
   assert.equal(activity.body.trades.filter(t=>t.market==='weight').length,6);
@@ -60,7 +60,7 @@ test('weight trades enforce authentication, origin, valid outcomes, cash and hol
   const before=JSON.stringify((await h.query('SELECT data FROM babymarket_state')).rows[0].data);
   assert.equal((await request({}, {cookie:''})).code,401);
   assert.equal((await request({}, {headers:{origin:'https://elsewhere.test'}})).code,403);
-  for(const patch of [{outcome:0},{outcome:130},{outcome:1.5},{contractType:'other'},{mode:'hold'},{amount:0},{amount:-1},{amount:'NaN'},{amount:1001},{mode:'sell',amount:1}])assert.equal((await request(patch)).code,400);
+  for(const patch of [{outcome:0},{outcome:130},{outcome:1.5},{contractType:'other'},{mode:'hold'},{amount:0},{amount:-1},{amount:'NaN'},{amount:1501},{mode:'sell',amount:1}])assert.equal((await request(patch)).code,400);
   assert.equal(JSON.stringify((await h.query('SELECT data FROM babymarket_state')).rows[0].data),before);
  }finally{await h.close()}
 });

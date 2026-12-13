@@ -114,7 +114,7 @@ function sellPositions(){if(!user())return [];const u=user(),result=[];for(let i
 function availableSellTypes(){return new Set(sellPositions().filter(p=>p.market===tradeMarket).map(p=>p.type))}
 function initialBuyAmount(){
  const available=Math.max(0,Number(user()?.cash)||0);
- return (Math.floor((Math.min(300,available)+1e-9)*100)/100).toFixed(2);
+ return (Math.floor((Math.min(500,available)+1e-9)*100)/100).toFixed(2);
 }
 function openTrade(m,mode){
  if(!user()){openLogin();return}
