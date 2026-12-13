@@ -205,14 +205,18 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .volume-toggle button:focus-visible{outline:2px solid #72aaff;outline-offset:2px}
 .recent-dropdown .trade-feed{max-height:480px;overflow-y:auto}
 
-.market-outlook{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 24px;border:1px solid #314669;border-radius:16px;background:linear-gradient(115deg,#182b48,#111c30);overflow:hidden}
-.outlook-stat{display:flex;flex-direction:column;gap:9px;padding:22px 24px;min-width:0}
-.outlook-stat+.outlook-stat{border-left:1px solid #314669}
+.market-outlook{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0 0 24px}
+.outlook-stat{display:flex;flex-direction:column;gap:9px;padding:22px 24px;min-width:0;border:1px solid #314669;border-radius:16px;background:linear-gradient(115deg,#182b48,#111c30);text-decoration:none;color:inherit;transition:border-color .15s,background .15s}
+.outlook-stat:hover{border-color:#78abff;background:#1b3050}
+.outlook-stat:focus-visible{outline:2px solid #96c0ff;outline-offset:4px}
+.betting-market{scroll-margin-top:20px}
+html{scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.outlook-stat{transition:none}}
 .outlook-value{font-size:clamp(23px,3.5vw,34px);font-weight:850;letter-spacing:-1px;line-height:1.2;color:#eef4ff}
 #sexOutlook[data-outcome=boy] .outlook-value{color:#83b3ff}
 #sexOutlook[data-outcome=girl] .outlook-value{color:#eca2d2}
 .outlook-detail{color:#a6b9d5;font-size:12px;line-height:1.5}
-@media(max-width:480px){.outlook-stat{padding:17px 13px;gap:8px}.outlook-stat .eyebrow{font-size:9px;letter-spacing:1px}.outlook-value{font-size:22px;letter-spacing:-.6px}.outlook-detail{font-size:11px}}
+@media(max-width:480px){.market-outlook{gap:10px}.outlook-stat{padding:17px 13px;gap:8px}.outlook-stat .eyebrow{font-size:9px;letter-spacing:1px}.outlook-value{font-size:22px;letter-spacing:-.6px}.outlook-detail{font-size:11px}}
 
 .portfolio-tabs{margin:0 0 20px;gap:4px}
 .portfolio-tabs button{font-size:13px;font-weight:750;min-width:0}
