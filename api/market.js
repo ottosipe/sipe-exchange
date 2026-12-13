@@ -4,6 +4,7 @@ const crypto=require('crypto');
 const Pricing=require('../pricing');
 const Liquidity=require('./liquidity');
 const Auth=require('../lib/auth');
+const Public=require('../lib/public-data');
 const LEGACY_B=180;
 const pool=new Pool({connectionString:process.env.POSTGRES_URL||process.env.DATABASE_URL,max:3,idleTimeoutMillis:10000,connectionTimeoutMillis:9000});
 function initial(){return {users:{},sexQ:[0,0],dateQ:Array(31).fill(0),dateWindowVersion:2,history:[]}}
@@ -11,10 +12,9 @@ const economy=Liquidity.economy;
 const liquidity=Liquidity.liquidity;
 function visible(s,id){
  const env=economy(s),b=liquidity(s);
- if(!id)return {users:{},current:null,sexQ:[0,0],dateQ:Array(31).fill(0),history:[],liquidity:b,economy:env};
  const users={};
- for(const [key,u] of Object.entries(s.users))users[key]={name:u.name,relationship:u.relationship,joinedAt:u.joinedAt||null,cash:u.cash,sex:u.sex,date:u.date};
- return {users,current:id,sexQ:s.sexQ,dateQ:s.dateQ,history:s.history,liquidity:b,economy:env};
+ for(const [key,u] of Object.entries(s.users))users[key]=Public.user(u);
+ return {users,current:id,sexQ:s.sexQ,dateQ:s.dateQ,history:(s.history||[]).map(Public.history),liquidity:b,economy:env};
 }
 function fail(message,status=400){const e=new Error(message);e.status=status;throw e}
 function recordMarketState(state,event){

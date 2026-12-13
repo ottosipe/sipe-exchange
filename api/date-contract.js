@@ -3,10 +3,11 @@ const crypto=require('crypto');
 const Pricing=require('../pricing');
 const Liquidity=require('./liquidity');
 const Auth=require('../lib/auth');
+const Public=require('../lib/public-data');
 const pool=new Pool({connectionString:process.env.POSTGRES_URL||process.env.DATABASE_URL,max:3,idleTimeoutMillis:10000,connectionTimeoutMillis:9000});
 const SIZE=31;
 function fail(message,status=400){const e=new Error(message);e.status=status;throw e}
-function positions(u){return {dateAfter:Array.from({length:SIZE},(_,i)=>Number(u.dateAfter?.[i]||0)),dateExact:Array.from({length:SIZE},(_,i)=>Number(u.dateExact?.[i]||0)),dateAfterBasis:Array.from({length:SIZE},(_,i)=>u.dateAfterBasis?.[i]??null),dateExactBasis:Array.from({length:SIZE},(_,i)=>u.dateExactBasis?.[i]??null)}}
+function positions(u){return {dateAfter:Array.from({length:SIZE},(_,i)=>Number(u.dateAfter?.[i]||0)),dateExact:Array.from({length:SIZE},(_,i)=>Number(u.dateExact?.[i]||0)),dateAfterBasis:Array.from({length:SIZE},(_,i)=>Number.isFinite(u.dateAfterBasis?.[i])?u.dateAfterBasis[i]:null),dateExactBasis:Array.from({length:SIZE},(_,i)=>Number.isFinite(u.dateExactBasis?.[i])?u.dateExactBasis[i]:null)}}
 function indices(type,day){if(type==='exact')return [day];if(type==='after')return Array.from({length:SIZE-day},(_,i)=>i+day);fail('Unsupported birthday contract')}
 function quote(q,ix,mode,amount,held,b){
  if(mode==='sell'){
@@ -31,13 +32,13 @@ module.exports=async function handler(req,res){
   if(req.method==='POST')Auth.assertSameOrigin(req);
   client=await pool.connect();
   const userId=await Auth.sessionUser(client,req);
-  if(!userId)fail('Please sign in',401);
+  if(req.method==='POST'&&!userId)fail('Please sign in',401);
   if(req.method==='GET'){
    const result=await client.query('SELECT data FROM babymarket_state WHERE id=1');
    const s=result.rows[0]?.data;
-   if(!s?.users?.[userId])fail('Account not found',401);
+   if(!s)fail('Market unavailable',503);
    const publicPositions=Object.fromEntries(Object.entries(s.users).map(([id,u])=>[id,positions(u)]));
-   return res.status(200).json({positions:publicPositions,trades:(s.dateNewTrades||[]),current:userId});
+   return res.status(200).json({positions:publicPositions,trades:(s.dateNewTrades||[]).map(t=>Public.trade(t,s.users)),current:s.users?.[userId]?userId:null});
   }
   const body=typeof req.body==='string'?JSON.parse(req.body):req.body||{};
   const type=body.contractType,mode=body.mode,day=Number(body.outcome),amount=Number(body.amount);

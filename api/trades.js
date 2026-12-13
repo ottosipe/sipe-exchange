@@ -1,7 +1,7 @@
 
 const {Pool}=require('pg');
-const Auth=require('../lib/auth');
 const Activity=require('../activity');
+const Public=require('../lib/public-data');
 const pool=new Pool({connectionString:process.env.POSTGRES_URL||process.env.DATABASE_URL,max:3,idleTimeoutMillis:10000,connectionTimeoutMillis:9000});
 module.exports=async function(req,res){
  res.setHeader('Cache-Control','no-store, max-age=0');
@@ -9,12 +9,9 @@ module.exports=async function(req,res){
  let client;
  try{
    client=await pool.connect();
-   const userId=await Auth.sessionUser(client,req);
-   if(!userId)return res.status(401).json({error:'Sign in required'});
    const result=await client.query('SELECT data FROM babymarket_state WHERE id=1');
    if(!result.rowCount)return res.status(503).json({error:'Market unavailable'});
    const users=result.rows[0].data.users||{};
-   if(!users[userId])return res.status(401).json({error:'Sign in to see trades'});
    let trades,hasMore=false;
    const queryUser=typeof req.query.user==='string'?req.query.user:null;
    if(queryUser!==null){
@@ -34,19 +31,13 @@ module.exports=async function(req,res){
        'SELECT id,user_id,market,outcome,side,shares,points,created_at FROM babymarket_trades WHERE created_at >= $1 AND created_at <= $2 ORDER BY created_at DESC,id DESC',
        [new Date(start).toISOString(),new Date(end).toISOString()]
      );
-     const entries=rows.rows.map(t=>({id:String(t.id),userId:t.user_id,name:String(users[t.user_id]?.name||'Player'),market:t.market,outcome:t.outcome,side:t.side,shares:t.shares,points:t.points,createdAt:t.created_at}));
-     entries.push(...(result.rows[0].data.dateNewTrades||[]).filter(t=>Activity.inRange(t,start,end)));
+     const entries=rows.rows.map(t=>Public.trade(t,users));
+     entries.push(...(result.rows[0].data.dateNewTrades||[]).filter(t=>Activity.inRange(t,start,end)).map(t=>Public.trade(t,users)));
      entries.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
      return res.status(200).json({trades:entries,range,start,end,hasMore:false});
    }
    res.status(200).json({
-     trades:trades.map(t=>({
-       id:String(t.id),
-       userId:t.user_id,
-       name:String(users[t.user_id]?.name||'Player'),
-       market:t.market,outcome:t.outcome,side:t.side,
-       shares:t.shares,points:t.points,createdAt:t.created_at
-     })),
+     trades:trades.map(t=>Public.trade(t,users)),
      hasMore
    });
  }catch(e){

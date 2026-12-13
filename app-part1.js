@@ -22,7 +22,7 @@ function selectDateType(type){if(!['before','after','exact'].includes(type))retu
 function dateTypeLabel(type){return type==='after'?'On or after':type==='exact'?'Exact day':'On or before'}
 function extraSharesHeld(type,k){return Object.values(state.users||{}).reduce((sum,u)=>sum+Number((type==='after'?u.dateAfter:u.dateExact)?.[k]||0),0)}
 function mergeExtraPositions(){for(const [id,positions] of Object.entries(dateExtraPositions)){if(state.users?.[id])Object.assign(state.users[id],positions)}}
-async function loadDateExtras(){if(!state.current)return;try{const r=await fetch('/api/date-contract',{cache:'no-store'});if(!r.ok)throw Error('Birthday positions unavailable');const data=await r.json();dateExtraPositions=data.positions||{};dateExtraTrades=data.trades||[];mergeExtraPositions();render();renderTrade()}catch(e){console.warn('Could not load new birthday contracts',e)}}
+async function loadDateExtras(){try{const r=await fetch('/api/date-contract',{cache:'no-store'});if(!r.ok)throw Error('Birthday positions unavailable');const data=await r.json();dateExtraPositions=data.positions||{};dateExtraTrades=data.trades||[];mergeExtraPositions();render();renderTrade()}catch(e){console.warn('Could not load new birthday contracts',e)}}
 function rebuildDateOutcomeOptions(previous){
  if(tradeMarket!=='date')return;
  const start=tradeContractType==='before'?0:1;
@@ -78,14 +78,18 @@ function renderHoldingRows(u,basis,sim=null,showPerformance=false){
  for(let j=0;j<(u.dateExact?.length||0);j++)add('📅','Exactly '+label(dates[j]),Number(u.dateExact[j]||0),u.dateExactBasis?.[j],sim?(sim.birth===dates[j]?1:0):datePrice(j,'exact'));
  return rows.join('')||'<div class="position-list-empty">No shares held</div>';
 }function initial(){return {cash:START,sex:[0,0],date:Array(29).fill(0)}}
-let loginEmail=null,loginBusy=false,loginRetryAt=0,loginTimer=null;
+let loginEmail=null,loginBusy=false,loginRetryAt=0,loginTimer=null,authRevision=0;
+function openAccount(){if(user())openUserTrades(state.current);else openLogin()}
+function openLogin(){closeTrade();closeUserTrades();$('gate').classList.remove('hidden');$('email').focus()}
+function closeLogin(){if(loginBusy)return;$('email').value='';resetLogin();$('gate').classList.add('hidden');$('account').focus()}
+
 function updateLoginButtons(){
  const remaining=Math.max(0,Math.ceil((loginRetryAt-Date.now())/1000));
  $('registerButton').disabled=loginBusy||(!loginEmail&&remaining>0);
  $('registerButton').textContent=loginBusy?'Please wait…':loginEmail?'Verify & enter →':remaining?'Try again in '+remaining+'s':'Email me a code →';
  $('resendButton').disabled=loginBusy||remaining>0;
  $('resendButton').textContent=remaining?'Resend in '+remaining+'s':'Resend code';
- $('changeEmailButton').disabled=loginBusy;
+ $('changeEmailButton').disabled=loginBusy;$('closeLoginButton').disabled=loginBusy;
  if(!remaining&&loginTimer){clearInterval(loginTimer);loginTimer=null}
 }
 function loginCooldown(seconds){
@@ -138,8 +142,7 @@ async function register(){
    if(data.needsProfile){$('profileFields').classList.remove('hidden');$('name').focus()}
    throw Error(data.error||'Could not sign in');
   }
-  state=data;$('gate').classList.add('hidden');
-  loginBusy=false;resetLogin();$('account').focus();
+  authRevision++;state=data;loginBusy=false;closeLogin();
   mergeExtraPositions();render();loadDateExtras();loadRecentTrades();fetchHistoricalOdds();
  }catch(e){$('gateError').textContent=e.message}
  finally{loginBusy=false;updateLoginButtons()}
@@ -159,7 +162,6 @@ function updateVolumeToggles(){
  }
 }
 function drawDateDots(){
- if(!state.current)return;
  const vals=softmax(state.dateQ).slice(0,29);
  const peak=Math.min(1,Math.max(.08,...vals)*1.16);
  const x=i=>10+480*i/28,y=p=>140-130*Math.min(1,Math.max(0,p/peak));
@@ -230,7 +232,6 @@ function selectedBucketSummary(){
 function drawDateVolume(){drawActivityVolume('date')}
 function drawSexVolume(){drawActivityVolume('sex');selectedBucketSummary()}
 function drawActivityVolume(market){
- if(!state.current)return;
  const metric=volumeMetric[market],svgEl=$(market+'VolumeChart');
  const [start,end]=activityBounds(),interval=activityInterval(),minute=activityRange==='24h';
  $(market+'VolumeTitle').textContent=minute?'Trading volume by minute':'Trading volume by day';
