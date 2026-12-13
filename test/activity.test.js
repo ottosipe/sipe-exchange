@@ -86,8 +86,8 @@ test('all-time API includes older ledger and birthday trades; user history stays
 function frontendHarness(){
  const elements=new Map([...fs.readFileSync(require.resolve('../index.html'),'utf8').matchAll(/id="([^"]+)"/g)].map(([,id])=>[id,{innerHTML:'',textContent:'',classList:{toggle(){}},setAttribute(name,value){this[name]=value}}]));
  const pending=[];
- const context=vm.createContext({console,SipeActivity:Activity,SipePricing:require('../pricing'),document:{getElementById(id){assert.ok(elements.has(id),'Missing element: '+id);return elements.get(id)}},fetch(url){return new Promise(resolve=>pending.push({url,resolve}))}});
- for(const file of ['app-part1.js','app-part2.js','app-part3.js']){
+ const context=vm.createContext({console,SipeWeight:require('../weight'),SipeActivity:Activity,SipePricing:require('../pricing'),document:{getElementById(id){assert.ok(elements.has(id),'Missing element: '+id);return elements.get(id)}},fetch(url){return new Promise(resolve=>pending.push({url,resolve}))}});
+ for(const file of ['app-part1.js','app-part2.js','app-weight.js','app-part3.js']){
   let source=fs.readFileSync(require.resolve('../'+file),'utf8');
   if(file==='app-part3.js')source=source.slice(0,source.indexOf('populateSettlementDates();'));
   vm.runInContext(source,context);
@@ -102,12 +102,14 @@ test('shared toggle updates both feeds/charts, units, empty states and ignores s
  assert.equal(pending[0].url,'/api/trades?range=24h');
  run("setActivityRange('all')");
  assert.equal(pending[1].url,'/api/trades?range=all');
- pending[1].resolve({ok:true,json:async()=>({range:'all',start:0,end,trades:[trade(start-1),trade(end,{market:'date',contractType:'exact',outcome:14})]})});
+ pending[1].resolve({ok:true,json:async()=>({range:'all',start:0,end,trades:[trade(start-1),trade(end,{market:'date',contractType:'exact',outcome:14}),trade(end,{market:'weight',contractType:'exact',outcome:65})]})});
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(elements.get('sexVolumeTitle').textContent,'Trading volume by day');
  assert.equal(elements.get('dateVolumeTitle').textContent,'Trading volume by day');
  assert.match(elements.get('sexRecent').innerHTML,/trade-line/);
  assert.match(elements.get('dateRecent').innerHTML,/exactly/);
+ assert.match(elements.get('weightRecent').innerHTML,/8 lb 0 oz exactly/);
+ assert.equal(elements.get('weightVolumeTitle').textContent,'Trading volume by day');
  assert.equal(elements.get('activityRangeAll')['aria-pressed'],'true');
  pending[0].resolve({ok:true,json:async()=>({range:'24h',start,end,trades:[]})});
  await initial;
@@ -115,13 +117,15 @@ test('shared toggle updates both feeds/charts, units, empty states and ignores s
  run("setActivityRange('24h')");
  pending[2].resolve({ok:true,json:async()=>({range:'24h',start,end,trades:[]})});
  await new Promise(resolve=>setImmediate(resolve));
- for(const market of ['sex','date']){
+ for(const market of ['sex','date','weight']){
   assert.equal(elements.get(market+'VolumeTitle').textContent,'Trading volume by minute');
   assert.match(elements.get(market+'Recent').innerHTML,/No trades in the last 24 hours/);
   assert.match(elements.get(market+'VolumeChart').innerHTML,/No trades in the last 24 hours/);
  }
  run("setVolumeMetric('sex','shares')");
  assert.match(elements.get('sexVolumeChart').innerHTML,/shares.*max/);
+ run("setVolumeMetric('weight','shares')");
+ assert.match(elements.get('weightVolumeChart').innerHTML,/shares.*max/);
  run("setActivityRange('all')");
  pending[3].resolve({ok:false});
  await new Promise(resolve=>setImmediate(resolve));

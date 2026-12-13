@@ -1,0 +1,103 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const Weight=require('../weight');
+const Pricing=require('../pricing');
+const Activity=require('../activity');
+const {createHarness}=require('../test-support/auth-harness');
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
+
+test('ounce steps, inclusive boundaries and open-ended tails settle consistently',()=>{
+ assert.equal(Weight.label(127),'7 lb 15 oz');
+ assert.equal(Weight.label(128),'8 lb 0 oz');
+ const k=Weight.index(128),q=Array(Weight.SIZE).fill(0),p=Pricing.softmax(q,1000);
+ const price=type=>Weight.indices(type,k).reduce((sum,i)=>sum+p[i],0);
+ near(price('before')+price('after'),1+price('exact'));
+ for(const type of Weight.types)assert.ok(Weight.wins(type,k,128));
+ assert.ok(Weight.wins('before',k,127));assert.ok(!Weight.wins('after',k,127));
+ assert.ok(Weight.wins('after',k,129));assert.ok(!Weight.wins('exact',k,129));
+ assert.ok(Weight.wins('before',1,32));assert.ok(!Weight.wins('exact',1,32));
+ assert.ok(Weight.wins('after',Weight.SIZE-2,240));assert.ok(!Weight.wins('exact',Weight.SIZE-2,240));
+ assert.ok(Weight.wins('exact',k,127.5));
+ assert.throws(()=>Weight.indices('exact',0));assert.throws(()=>Weight.indices('exact',Weight.SIZE-1));
+});
+
+test('all weight contracts buy and fully sell with correct inventory, cash, cost basis and activity',async()=>{
+ const h=await createHarness();
+ try{
+  const {session,response}=await h.signIn(),id=response.body.current;
+  const original=response.body;
+  const trade=(contractType,mode,amount,outcome=Weight.index(127))=>h.request({contractType,mode,amount,outcome},{route:'weight-contract',cookie:session});
+  for(const type of Weight.types){
+   const before=(await h.request(null,{cookie:session})).body;
+   const buy=await trade(type,'buy',25);assert.equal(buy.code,200,JSON.stringify(buy.body));
+   const s=(await h.request(null,{cookie:session})).body,k=Weight.index(127),key=Weight.key(type),shares=buy.body.trade.shares;
+   near(s.users[id].cash,before.users[id].cash-25);near(s.users[id][key][k],shares);near(s.users[id][key+'Basis'][k],25/shares);
+   const winning=new Set(Weight.indices(type,k));
+   s.weightQ.forEach((q,i)=>near(q,before.weightQ[i]+(winning.has(i)?shares:0)));
+   assert.deepEqual(s.sexQ,original.sexQ);assert.deepEqual(s.dateQ,original.dateQ);
+   const sell=await trade(type,'sell',shares);assert.equal(sell.code,200);near(sell.body.trade.points,25);
+   const sold=(await h.request(null,{cookie:session})).body;
+   near(sold.users[id].cash,1000);assert.equal(sold.users[id][key][k],0);assert.equal(sold.users[id][key+'Basis'][k],null);
+  }
+  const activity=await h.request(null,{route:'trades',cookie:session,query:{range:'all'}});
+  assert.equal(activity.body.trades.filter(t=>t.market==='weight').length,6);
+  const volume=Activity.buckets(activity.body.trades,'weight',0,Date.now(),Activity.DAY);
+  near(volume.reduce((sum,b)=>sum+b.sp[0],0),150);
+  const analytics=await h.request(null,{route:'analytics'});assert.equal(analytics.body.trades,6);
+  assert.equal((await h.request()).body.weightTrades.length,0);
+ }finally{await h.close()}
+});
+
+test('weight trades enforce authentication, origin, valid outcomes, cash and holdings without mutations',async()=>{
+ const h=await createHarness();
+ try{
+  const {session}=await h.signIn();
+  const body={contractType:'exact',mode:'buy',amount:10,outcome:65};
+  const request=(patch={},options={})=>h.request({...body,...patch},{route:'weight-contract',cookie:session,...options});
+  const before=JSON.stringify((await h.query('SELECT data FROM babymarket_state')).rows[0].data);
+  assert.equal((await request({}, {cookie:''})).code,401);
+  assert.equal((await request({}, {headers:{origin:'https://elsewhere.test'}})).code,403);
+  for(const patch of [{outcome:0},{outcome:130},{outcome:1.5},{contractType:'other'},{mode:'hold'},{amount:0},{amount:-1},{amount:'NaN'},{amount:1001},{mode:'sell',amount:1}])assert.equal((await request(patch)).code,400);
+  assert.equal(JSON.stringify((await h.query('SELECT data FROM babymarket_state')).rows[0].data),before);
+ }finally{await h.close()}
+});
+
+test('legacy state gets empty weight inventory without changing balances or other markets; signup preserves weight odds',async()=>{
+ const h=await createHarness();
+ try{
+  const {session,response}=await h.signIn(),id=response.body.current;
+  let s=(await h.query('SELECT data FROM babymarket_state')).rows[0].data;
+  delete s.weightQ;const user=JSON.stringify(s.users[id]),date=JSON.stringify(s.dateQ),sex=JSON.stringify(s.sexQ);
+  await h.query('UPDATE babymarket_state SET data=$1',[JSON.stringify(s)]);
+  const migrated=await h.request(null,{cookie:session});assert.equal(migrated.body.weightQ.length,Weight.SIZE);
+  s=(await h.query('SELECT data FROM babymarket_state')).rows[0].data;
+  assert.equal(JSON.stringify(s.users[id]),user);assert.equal(JSON.stringify(s.dateQ),date);assert.equal(JSON.stringify(s.sexQ),sex);
+  await h.request({contractType:'exact',mode:'buy',amount:50,outcome:65},{route:'weight-contract',cookie:session});
+  const old=(await h.request(null,{cookie:session})).body;
+  await h.signIn('second@example.test',{name:'Second',relationship:'Friend'});
+  const next=(await h.request(null,{cookie:session})).body;
+  Pricing.softmax(next.weightQ,next.liquidity).forEach((p,i)=>near(p,Pricing.softmax(old.weightQ,old.liquidity)[i]));
+  assert.deepEqual(next.users[id],old.users[id]);
+ }finally{await h.close()}
+});
+
+test('browser quotes, portfolios, holdings and simulation use the same weight outcomes',()=>{
+ const elements={tradeOutcome:{value:'65'}};
+ const context=vm.createContext({SipeWeight:Weight,SipePricing:Pricing,document:{getElementById:id=>elements[id]}});
+ for(const file of ['app-part1.js','app-part2.js','app-weight.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+ const run=code=>vm.runInContext(code,context);
+ run("state.current='u';state.users.u={cash:900,sex:[0,0],date:Array(30).fill(0),weightBefore:Array(SipeWeight.SIZE).fill(0),weightExact:Array(SipeWeight.SIZE).fill(0),weightAfter:Array(SipeWeight.SIZE).fill(0)};state.users.u.weightBefore[65]=10;state.users.u.weightExact[65]=20;state.users.u.weightAfter[65]=30;tradeMarket='weight';tradeMode='buy';tradeContractType='exact'");
+ const quote=run('quoteShares(100)');near(quote.value,100);
+ near(Pricing.delta(Array(Weight.SIZE).fill(0),[65],quote.shares,1000),100);
+ near(run('portfolio(user())'),900+10*66/131+20/131+30*66/131);
+ assert.equal(run("settlementPortfolio(user(),{sex:0,birth:'2027-01-27',weight:128})"),960);
+ assert.equal(run("settlementPortfolio(user(),{sex:0,birth:'2027-01-27',weight:127})"),910);
+ assert.equal(run("settlementPortfolio(user(),{sex:0,birth:'2027-01-27',weight:129})"),930);
+ assert.match(run("renderHoldingRows(user(),null,{sex:0,birth:'2027-01-27',weight:128})"),/8 lb 0 oz exactly/);
+ assert.equal(run('selectedTradeHoldings()'),20);
+ assert.equal(run("sellPositions().filter(p=>p.market==='weight').length"),3);
+ assert.equal(run("tradeOutcomeLabel({market:'weight',outcome:65,contractType:'after'})"),'8 lb 0 oz or more');
+});

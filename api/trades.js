@@ -35,7 +35,7 @@ module.exports=async function(req,res){
        [new Date(start).toISOString(),new Date(end).toISOString()]
      );
      const entries=rows.rows.map(t=>({id:String(t.id),userId:t.user_id,name:String(users[t.user_id]?.name||'Player'),market:t.market,outcome:t.outcome,side:t.side,shares:t.shares,points:t.points,createdAt:t.created_at}));
-     entries.push(...(result.rows[0].data.dateNewTrades||[]).filter(t=>Activity.inRange(t,start,end)));
+     entries.push(...[...(result.rows[0].data.dateNewTrades||[]),...(result.rows[0].data.weightTrades||[])].filter(t=>Activity.inRange(t,start,end)));
      entries.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
      return res.status(200).json({trades:entries,range,start,end,hasMore:false});
    }

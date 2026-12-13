@@ -1,5 +1,5 @@
 
-const START=1000,dates=Array.from({length:30},(_,i)=>new Date(Date.UTC(2027,0,13+i)).toISOString().slice(0,10));const $=id=>document.getElementById(id);let state={users:{},current:null,sexQ:[0,0],dateQ:Array(30).fill(0),history:[],liquidity:1000,economy:{participants:0,issuedSP:0}};let selectedSex=null,cutoff=14,dateContractType='exact',tradeContractType='exact',tradeMarket='sex',tradeMode='buy',sellMaxFullShares=null;let dateExtraTrades=[],dateExtraPositions={};let settlementPreview=null;const f=n=>'§'+Math.round(n).toLocaleString();const label=s=>new Date(s+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});const safe=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const user=()=>state.users[state.current];
+const START=1000,dates=Array.from({length:30},(_,i)=>new Date(Date.UTC(2027,0,13+i)).toISOString().slice(0,10));const $=id=>document.getElementById(id);let state={users:{},current:null,sexQ:[0,0],dateQ:Array(30).fill(0),weightQ:Array(SipeWeight.SIZE).fill(0),weightTrades:[],history:[],liquidity:1000,economy:{participants:0,issuedSP:0}};let selectedSex=null,cutoff=14,dateContractType='exact',tradeContractType='exact',tradeMarket='sex',tradeMode='buy',sellMaxFullShares=null;let dateExtraTrades=[],dateExtraPositions={};let settlementPreview=null;const f=n=>'§'+Math.round(n).toLocaleString();const label=s=>new Date(s+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});const safe=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const user=()=>state.users[state.current];
 function marketLiquidity(){return Number(state.liquidity)||SipePricing.marketLiquidity(Number(state.economy?.issuedSP||1000))}function softmax(q){return SipePricing.softmax(q,marketLiquidity())}function cost(q){return SipePricing.cost(q,marketLiquidity())}function datePrice(k,type='before'){const dp=softmax(state.dateQ);return dp.reduce((sum,v,i)=>sum+((type==='exact'?i===k:type==='after'?i>=k:i<=k)?v:0),0)}
 function marketOutlook(){
  const sex=softmax(state.sexQ),birthday=softmax(state.dateQ);
@@ -24,6 +24,7 @@ function extraSharesHeld(type,k){return Object.values(state.users||{}).reduce((s
 function mergeExtraPositions(){for(const [id,positions] of Object.entries(dateExtraPositions)){if(state.users?.[id])Object.assign(state.users[id],positions)}}
 async function loadDateExtras(){if(!state.current)return;try{const r=await fetch('/api/date-contract',{cache:'no-store'});if(!r.ok)throw Error('Birthday positions unavailable');const data=await r.json();dateExtraPositions=data.positions||{};dateExtraTrades=data.trades||[];mergeExtraPositions();render();renderTrade()}catch(e){console.warn('Could not load new birthday contracts',e)}}
 function rebuildDateOutcomeOptions(previous){
+ if(tradeMarket==='weight')return rebuildWeightOutcomeOptions(previous);
  if(tradeMarket!=='date')return;
  const start=tradeContractType==='before'?0:1;
  const last=tradeContractType==='before'&&tradeMode==='sell'&&Number(user()?.date?.[29]||0)>0?29:28;
@@ -40,13 +41,14 @@ function rebuildDateOutcomeOptions(previous){
 function chooseTradeDateType(type){
  if(!['before','after','exact'].includes(type))return;
  if(tradeMode==='sell'&&!availableSellTypes().has(type))return;
+ if(tradeMarket==='weight'){tradeContractType=type;weightContractType=type;rebuildWeightOutcomeOptions($('tradeOutcome').value);sellMaxFullShares=null;$('tradeAmount').value='';render();renderTrade();return}
  tradeContractType=type;dateContractType=type;
  if(type!=='before'&&cutoff<1)cutoff=1;
  rebuildDateOutcomeOptions($('tradeOutcome').value);
  sellMaxFullShares=null;$('tradeAmount').value='';
  render();renderTrade();
 }
-function portfolio(u){let sp=softmax(state.sexQ),dp=softmax(state.dateQ);const before=u.date.reduce((a,n,i)=>a+n*dp.slice(0,i+1).reduce((x,y)=>x+y,0),0);const after=(u.dateAfter||[]).reduce((a,n,i)=>a+n*dp.slice(i).reduce((x,y)=>x+y,0),0);const exact=(u.dateExact||[]).reduce((a,n,i)=>a+n*(dp[i]||0),0);return u.cash+u.sex.reduce((a,n,i)=>a+n*sp[i],0)+before+after+exact}
+function portfolio(u){let sp=softmax(state.sexQ),dp=softmax(state.dateQ);const before=u.date.reduce((a,n,i)=>a+n*dp.slice(0,i+1).reduce((x,y)=>x+y,0),0);const after=(u.dateAfter||[]).reduce((a,n,i)=>a+n*dp.slice(i).reduce((x,y)=>x+y,0),0);const exact=(u.dateExact||[]).reduce((a,n,i)=>a+n*(dp[i]||0),0);return u.cash+u.sex.reduce((a,n,i)=>a+n*sp[i],0)+before+after+exact+weightPortfolio(u)}
 function holdingsValue(u){return Math.max(0,portfolio(u)-Number(u.cash||0))}
 function spExact(n){return "§"+Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}
 function signedSP(n){return (n<0?"-":n>0?"+":"")+"§"+Math.abs(Number(n)||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}
@@ -76,6 +78,7 @@ function renderHoldingRows(u,basis,sim=null,showPerformance=false){
  for(let j=0;j<(u.date?.length||0);j++)add('📅','On or before '+label(dates[j]),Number(u.date[j]||0),basis?.date?.[j],sim?(sim.birth<=dates[j]?1:0):datePrice(j));
  for(let j=0;j<(u.dateAfter?.length||0);j++)add('📅','On or after '+label(dates[j]),Number(u.dateAfter[j]||0),u.dateAfterBasis?.[j],sim?(sim.birth>=dates[j]?1:0):datePrice(j,'after'));
  for(let j=0;j<(u.dateExact?.length||0);j++)add('📅','Exactly '+label(dates[j]),Number(u.dateExact[j]||0),u.dateExactBasis?.[j],sim?(sim.birth===dates[j]?1:0):datePrice(j,'exact'));
+ for(const type of SipeWeight.types){const key=SipeWeight.key(type);for(let j=1;j<SipeWeight.SIZE-1;j++)if(Number(u[key]?.[j])>0.0001)add('⚖️',weightContractLabel(type,j),Number(u[key]?.[j]||0),u[key+'Basis']?.[j],sim?(SipeWeight.wins(type,j,sim.weight)?1:0):weightPrice(j,type));}
  return rows.join('')||'<div class="position-list-empty">No shares held</div>';
 }function initial(){return {cash:START,sex:[0,0],date:Array(29).fill(0)}}
 let loginEmail=null,loginBusy=false,loginRetryAt=0,loginTimer=null;
@@ -144,14 +147,14 @@ async function register(){
  }catch(e){$('gateError').textContent=e.message}
  finally{loginBusy=false;updateLoginButtons()}
 }
-function chooseSex(s){selectedSex=s;render()}function setCutoff(k){cutoff=k;render()}function asShares(n){return Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}function priceTag(v){return "§"+Number(v).toFixed(3)}function payoutRatio(v){return Number.isFinite(v)&&v>0?'1:'+(1/v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' payout':'1:∞ payout'}let volumeMetric={sex:'sp',date:'sp'},activityRange='24h',activityData=null,activityError=false,selectedBucket=null;
+function chooseSex(s){selectedSex=s;render()}function setCutoff(k){cutoff=k;render()}function asShares(n){return Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}function priceTag(v){return "§"+Number(v).toFixed(3)}function payoutRatio(v){return Number.isFinite(v)&&v>0?'1:'+(1/v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' payout':'1:∞ payout'}let volumeMetric={sex:'sp',date:'sp',weight:'sp'},activityRange='24h',activityData=null,activityError=false,selectedBucket=null;
 function setVolumeMetric(market,metric){
- if(!['sex','date'].includes(market)||!['sp','shares'].includes(metric))return;
+ if(!['sex','date','weight'].includes(market)||!['sp','shares'].includes(metric))return;
  volumeMetric[market]=metric;
- drawSexVolume();drawDateVolume();
+ drawSexVolume();drawDateVolume();drawActivityVolume('weight');
 }
 function updateVolumeToggles(){
- for(const market of ['sex','date']){
+ for(const market of ['sex','date','weight']){
   $(market+'MetricSP').classList.toggle('active',volumeMetric[market]==='sp');
   $(market+'MetricShares').classList.toggle('active',volumeMetric[market]==='shares');
   $(market+'MetricSP').setAttribute('aria-pressed',String(volumeMetric[market]==='sp'));
@@ -234,8 +237,8 @@ function drawActivityVolume(market){
  const metric=volumeMetric[market],svgEl=$(market+'VolumeChart');
  const [start,end]=activityBounds(),interval=activityInterval(),minute=activityRange==='24h';
  $(market+'VolumeTitle').textContent=minute?'Trading volume by minute':'Trading volume by day';
- $(market+'VolumeCaption').textContent='Buy + sell volume'+(market==='date'?' · all birthday contract types':'')+' · '+(minute?'last 24 hours, including zero-trade minutes':'all time, including zero-trade days (UTC)');
- svgEl.setAttribute('aria-label',(minute?'Minute':'Daily')+' trading volume'+(market==='sex'?' by Boy and Girl':' for all birthday contracts')+', including buys and sells');
+ $(market+'VolumeCaption').textContent='Buy + sell volume'+(market==='date'?' · all birthday contract types':market==='weight'?' · all weight contract types':'')+' · '+(minute?'last 24 hours, including zero-trade minutes':'all time, including zero-trade days (UTC)');
+ svgEl.setAttribute('aria-label',(minute?'Minute':'Daily')+' trading volume'+(market==='sex'?' by Boy and Girl':market==='weight'?' for all weight contracts':' for all birthday contracts')+', including buys and sells');
  $(market+'VolumeFirst').textContent=activityTime(start);
  $(market+'VolumeLast').textContent=activityTime(end);
  updateVolumeToggles();
@@ -269,7 +272,7 @@ function updateActivityViews(){
   button.setAttribute('aria-pressed',String(activityRange===range));
  }
  $('historyHint').textContent='Price history · tap anywhere to inspect a '+(activityRange==='24h'?'minute':'day');
- drawHistoricalOdds();drawSexVolume();drawDateVolume();renderRecentTrades();
+ drawHistoricalOdds();drawSexVolume();drawDateVolume();drawActivityVolume('weight');renderRecentTrades();
 }
 
 let historicalOdds=null,historyBusy=false;

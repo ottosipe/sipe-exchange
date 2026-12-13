@@ -1,6 +1,6 @@
 # Sipe Exchange
 
-A play-money prediction market for Baby Sipe's arrival date and sex.
+A play-money prediction market for Baby Sipe's arrival date, sex, and birth weight.
 
 Live site: https://sipe.exchange
 
@@ -36,6 +36,8 @@ Run `npm ci && npm test` to exercise the API against an isolated in-memory Postg
 - ON OR BEFORE: includes the selected date and all earlier dates
 - EXACT: selected date only
 - ON OR AFTER: includes the selected date and all later dates
+
+The weight market uses the same inclusive contract structure: OR LESS, EXACTLY, and OR MORE. Select 4 lb 0 oz through 12 lb 0 oz in one-ounce steps. Birth weight rounds to the nearest ounce; separate buckets cover weights below and above the selectable range. All weight contracts share a single LMSR inventory and appear in portfolios, activity, and settlement previews. Existing accounts receive zero weight holdings, preserving their balances and other positions.
 
 Winning shares pay one Sipe Point (§) each.
 

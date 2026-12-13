@@ -6,7 +6,7 @@ const Pricing=require('../pricing');
 
 function app(){
  const elements=new Map(['sexOutlook','sexOutlookValue','sexOutlookOther','dateOutlookValue'].map(id=>[id,{textContent:'',setAttribute(key,value){this[key]=value}}]));
- const context=vm.createContext({SipePricing:Pricing,document:{getElementById:id=>elements.get(id)}});
+ const context=vm.createContext({SipeWeight:require('../weight'),SipePricing:Pricing,document:{getElementById:id=>elements.get(id)}});
  vm.runInContext(fs.readFileSync(require.resolve('../app-part1.js'),'utf8'),context);
  return {elements,run:code=>vm.runInContext(code,context)};
 }

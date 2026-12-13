@@ -17,7 +17,7 @@ module.exports=async function(req,res){
    issuedSP:economy.issuedSP,
    liquidity:Liquidity.liquidity(state),
    players:economy.participants,
-   trades:Number(trades.rows[0].total)+((state.dateNewTrades||[]).length)
+   trades:Number(trades.rows[0].total)+((state.dateNewTrades||[]).length)+((state.weightTrades||[]).length)
   });
  }catch(e){
   console.error('Analytics error:',e.message);
