@@ -50,6 +50,7 @@ function populateSettlementDates(){
  select.value='2027-01-27';
 }
 function simulateSettlement(){
+ if(!user())return;
  const sex=Number($('simSex').value),birth=$('simBirthday').value;
  if(![0,1].includes(sex)||!/^\d{4}-\d{2}-\d{2}$/.test(birth)||Number.isNaN(Date.parse(birth+'T12:00:00Z'))){
   $('simStatus').textContent='Choose a valid sex and birth date to simulate.';
@@ -64,10 +65,11 @@ function resetSettlement(){
  settlementPreview=null;
  render();
 }
+const portfolioTabs=['portfolio','leaderboard','recentTrades'];
 let leaderboardSort='sp',leaderboardLimit=5;
 function setPortfolioTab(tab){
- if(!['portfolio','leaderboard'].includes(tab))return;
- for(const name of ['portfolio','leaderboard']){
+ if(!portfolioTabs.includes(tab))return;
+ for(const name of portfolioTabs){
   const selected=name===tab,button=$(name+'Tab');
   button.classList.toggle('active',selected);
   button.setAttribute('aria-selected',String(selected));
@@ -78,12 +80,18 @@ function setPortfolioTab(tab){
 function portfolioTabKey(event){
  if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
  event.preventDefault();
- const name=event.key==='Home'?'portfolio':event.key==='End'?'leaderboard':event.target.id==='portfolioTab'?'leaderboard':'portfolio';
+ const index=portfolioTabs.findIndex(name=>event.target.id===name+'Tab');
+ if(index<0)return;
+ const next=event.key==='Home'?0:event.key==='End'?portfolioTabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+portfolioTabs.length)%portfolioTabs.length;
+ const name=portfolioTabs[next];
  setPortfolioTab(name);$(name+'Tab').focus();
 }
 function setLeaderboardSort(sort){if(!['sp','joined'].includes(sort))return;leaderboardSort=sort;leaderboardLimit=5;render()}
 function showMoreLeaders(){leaderboardLimit+=5;render()}
-function render(){renderMarketOutlook();const current=user(),sim=settlementPreview,value=u=>sim?settlementPortfolio(u,sim):portfolio(u);let sp=softmax(state.sexQ),p=datePrice(cutoff,dateContractType);
+function render(){
+ $('settlementSimulator').classList.toggle('hidden',!user());
+ if(!user())settlementPreview=null;
+ renderMarketOutlook();const current=user(),sim=settlementPreview,value=u=>sim?settlementPortfolio(u,sim):portfolio(u);let sp=softmax(state.sexQ),p=datePrice(cutoff,dateContractType);
 $('account').textContent=current?current.name+' · '+spExact(value(current)):'Login';
 $('account').setAttribute('aria-label',current?'View your trade history · '+current.name+' · '+(sim?'Simulated ':'')+spExact(value(current)):'Login');
 $('account').title=current?'View your trade history':'Login';
@@ -114,7 +122,7 @@ function sellPositions(){if(!user())return [];const u=user(),result=[];for(let i
 function availableSellTypes(){return new Set(sellPositions().filter(p=>p.market===tradeMarket).map(p=>p.type))}
 function initialBuyAmount(){
  const available=Math.max(0,Number(user()?.cash)||0);
- return (Math.floor((Math.min(300,available)+1e-9)*100)/100).toFixed(2);
+ return (Math.floor((Math.min(500,available)+1e-9)*100)/100).toFixed(2);
 }
 function openTrade(m,mode){
  if(!user()){openLogin();return}

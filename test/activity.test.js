@@ -96,7 +96,7 @@ function frontendHarness(){
  return {elements,pending,run:code=>vm.runInContext(code,context)};
 }
 
-test('shared toggle updates both feeds/charts, units, empty states and ignores stale requests',async()=>{
+test('shared toggle updates the unified feed and market charts, units, empty states and ignores stale requests',async()=>{
  const {elements,pending,run}=frontendHarness();
  const initial=run('loadRecentTrades()');
  assert.equal(pending[0].url,'/api/trades?range=24h');
@@ -106,9 +106,9 @@ test('shared toggle updates both feeds/charts, units, empty states and ignores s
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(elements.get('sexVolumeTitle').textContent,'Trading volume by day');
  assert.equal(elements.get('dateVolumeTitle').textContent,'Trading volume by day');
- assert.match(elements.get('sexRecent').innerHTML,/trade-line/);
- assert.match(elements.get('dateRecent').innerHTML,/exactly/);
- assert.match(elements.get('weightRecent').innerHTML,/8 lb 0 oz exactly/);
+ assert.match(elements.get('recentTrades').innerHTML,/trade-line/);
+ assert.match(elements.get('recentTrades').innerHTML,/exactly/);
+ assert.match(elements.get('recentTrades').innerHTML,/8 lb 0 oz exactly/);
  assert.equal(elements.get('weightVolumeTitle').textContent,'Trading volume by day');
  assert.equal(elements.get('activityRangeAll')['aria-pressed'],'true');
  pending[0].resolve({ok:true,json:async()=>({range:'24h',start,end,trades:[]})});
@@ -119,9 +119,9 @@ test('shared toggle updates both feeds/charts, units, empty states and ignores s
  await new Promise(resolve=>setImmediate(resolve));
  for(const market of ['sex','date','weight']){
   assert.equal(elements.get(market+'VolumeTitle').textContent,'Trading volume by minute');
-  assert.match(elements.get(market+'Recent').innerHTML,/No trades in the last 24 hours/);
   assert.match(elements.get(market+'VolumeChart').innerHTML,/No trades in the last 24 hours/);
  }
+ assert.match(elements.get('recentTrades').innerHTML,/No trades in the last 24 hours/);
  run("setVolumeMetric('sex','shares')");
  assert.match(elements.get('sexVolumeChart').innerHTML,/shares.*max/);
  run("setVolumeMetric('weight','shares')");
@@ -130,5 +130,5 @@ test('shared toggle updates both feeds/charts, units, empty states and ignores s
  pending[3].resolve({ok:false});
  await new Promise(resolve=>setImmediate(resolve));
  assert.match(elements.get('dateVolumeChart').innerHTML,/Volume unavailable/);
- assert.match(elements.get('sexRecent').innerHTML,/Recent trades unavailable/);
+ assert.match(elements.get('recentTrades').innerHTML,/Recent trades unavailable/);
 });

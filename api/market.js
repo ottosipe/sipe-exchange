@@ -79,7 +79,8 @@ module.exports=async function handler(req,res){
        throw Object.assign(new Error((normalizedRole==='mom'?'Mom':'Dad')+' is already taken. Choose another relationship.'),{status:409,needsProfile:true});
      }
      id=crypto.randomUUID();
-     state.users[id]={email,name,relationship:normalizedRole==='mom'?'Mom':normalizedRole==='dad'?'Dad':relationship,joinedAt:new Date().toISOString(),cash:1000,sex:[0,0],date:Array(30).fill(0)};
+     state.users[id]={email,name,relationship:normalizedRole==='mom'?'Mom':normalizedRole==='dad'?'Dad':relationship,joinedAt:new Date().toISOString(),cash:Pricing.SIGNUP_CREDITS,sex:[0,0],date:Array(30).fill(0)};
+     state.additionalIssuedSP=Number(state.additionalIssuedSP||0)+Pricing.SIGNUP_CREDITS-Pricing.SP_PER_PARTICIPANT;
      changed=true;await Liquidity.synchronizeLiquidity(state,client);recordMarketState(state,'signup');
     }
     responseCookies=await Auth.createSession(client,req,id);

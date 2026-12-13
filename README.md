@@ -50,3 +50,9 @@ Weight odds start from a normal prior with mean **7 lb 2 oz (114 oz)** and stand
 The prior integrates the normal CDF over each rounded one-ounce interval, retaining the full distribution with open tail buckets below 4 lb and above 12 lb. LMSR starts at `q_i = b * log(p_i / max(p))`. Initialization runs once at the current liquidity, only for missing/flat inventory with no weight trades or holdings. Existing traded or non-flat markets keep their odds; balances, positions, and other markets are unchanged. Trades and supply-based liquidity adjustments continue normally afterward.
 
 The selectable betting range is 5 lb 8 oz through 10 lb 0 oz. The lower bound approximates the [WHO 2,500 g low-birth-weight threshold](https://www.who.int/data/nutrition/nlis/info/low-birth-weight), rounded to whole ounces; the upper bound is a configured betting limit. These are not medical safety limits for an individual baby or mother. UI and API limit new buys to these endpoints; existing out-of-range positions remain sellable and settle under their original terms. The 131 inventory buckets, existing probabilities, and normal prior are unchanged.
+
+## Credits
+
+New accounts receive §1,500. Buy forms default to §500 or the available cash balance, whichever is lower, rounded down to cents. The historical supply baseline remains §1,000 per player; each new account adds the extra §500 to `additionalIssuedSP`, preserving legacy accounting and market odds.
+
+The one-time baby-shower grant is in `migrations/baby-shower-2026-12-13.js`. Run its exported SQL explicitly against the intended market database. It locks the market state, credits each existing player §500, records the recipients and grant totals under `creditGrants`, and rebases market inventory while preserving odds, holdings, and trade history. Re-running it does nothing after the grant marker exists. It is never run automatically during builds or requests.

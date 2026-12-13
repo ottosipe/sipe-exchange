@@ -2,7 +2,7 @@
 const Pricing=require('../pricing');
 function economy(state){
  const participants=Object.keys(state.users||{}).length;
- // Grants are 1,000 SP per player. Other issuance (including future dividends)
+ // Retain the legacy 1,000 SP baseline per player. Signup top-ups, bonuses,
  // and burns are tracked separately so purchases/sales do not change supply.
  const additionalIssuedSP=Number(state.additionalIssuedSP||0);
  const burnedSP=Number(state.burnedSP||0);

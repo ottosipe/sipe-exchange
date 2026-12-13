@@ -1,6 +1,9 @@
 (function(){
 'use strict';
+// Keep the historical 1,000-point supply baseline; higher signup grants
+// record their extra issuance separately.
 const SP_PER_PARTICIPANT=1000;
+const SIGNUP_CREDITS=1500;
 // The 2,600 coefficient is retained only to migrate historical market inventory.
 const LEGACY_LIQUIDITY=2600;
 function marketLiquidity(issuedSP){
@@ -28,7 +31,7 @@ function delta(q,indices,shares,b){
  return cost(next,b)-cost(q,b);
 }
 function boyProbability(q,b){return softmax(q,b)[0]}
-const shared={SP_PER_PARTICIPANT,LEGACY_LIQUIDITY,marketLiquidity,liquidityFromMembers,softmax,cost,delta,boyProbability};
+const shared={SP_PER_PARTICIPANT,SIGNUP_CREDITS,LEGACY_LIQUIDITY,marketLiquidity,liquidityFromMembers,softmax,cost,delta,boyProbability};
 if(typeof module!=='undefined'&&module.exports)module.exports=shared;
 if(typeof window!=='undefined')window.SipePricing=shared;
 })();
