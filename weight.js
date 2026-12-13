@@ -5,8 +5,8 @@
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
  // One bucket per whole ounce, with separate open-ended tails.
  const MIN=64,MAX=192,SIZE=MAX-MIN+3;
- // Selectable reference range, not medical safety limits. Keep settlement indices stable.
- const SELECT_MIN=88,SELECT_MAX=141;
+ // Selectable betting range, not medical safety limits. Keep settlement indices stable.
+ const SELECT_MIN=88,SELECT_MAX=160;
  // Rounded normal prior from CDC 2024 all-birth weight bands (see README).
  const PRIOR_MEAN=114,PRIOR_SD=21,PRIOR_VERSION=1;
  function normalCDF(z){

@@ -151,7 +151,7 @@ test('existing untouched markets receive the prior once and direct trades use th
 });
 
 
-test('reference bounds accept endpoint buys, reject outside buys, and preserve legacy sales',async t=>{
+test('betting bounds accept endpoint buys, reject outside buys, and preserve legacy sales',async t=>{
  const h=await createHarness();t.after(()=>h.close());
  const {session,response}=await h.signIn(),id=response.body.current;
  const trade=(contractType,mode,outcome,amount=1)=>h.request({contractType,mode,outcome,amount},{route:'weight-contract',cookie:session});
@@ -170,7 +170,7 @@ test('reference bounds accept endpoint buys, reject outside buys, and preserve l
  after.weightQ.forEach((q,i)=>near(q,s.weightQ[i]-(i===legacy?2:0)));
 });
 
-test('weight controls use reference bounds and retain legacy holdings in sell choices',()=>{
+test('weight controls use betting bounds and retain legacy holdings in sell choices',()=>{
  const elements=new Proxy({}, {get:(target,id)=>target[id]||(target[id]={value:'',innerHTML:'',setAttribute(){},classList:{toggle(){}},getBoundingClientRect:()=>({left:0,width:500})})});
  Object.defineProperty(elements.tradeOutcome,'options',{get(){return [...this.innerHTML.matchAll(/<option value="(\d+)"( disabled)?/g)].map(m=>({value:m[1],disabled:!!m[2]}))}});
  const context=vm.createContext({SipeWeight:Weight,SipePricing:Pricing,document:{getElementById:id=>elements[id]}});
@@ -178,13 +178,13 @@ test('weight controls use reference bounds and retain legacy holdings in sell ch
  const run=code=>vm.runInContext(code,context);
  vm.runInContext(fs.readFileSync(require.resolve('../app-part3.js'),'utf8').split('\npopulateSettlementDates();')[0],context);
  run("render=()=>{};drawActivityVolume=()=>{};state.current='u';state.users.u={cash:1000,weightExact:Array(SipeWeight.SIZE).fill(0)};state.users.u.weightExact[1]=2;tradeMarket='weight';tradeMode='buy';tradeContractType='exact';rebuildWeightOutcomeOptions();renderWeightMarket()");
- assert.equal(elements.weightCutoff.min,25);assert.equal(elements.weightCutoff.max,78);
- assert.equal(elements.tradeOutcome.options.length,54);
- assert.equal(elements.tradeOutcome.options[0].value,'25');assert.equal(elements.tradeOutcome.options.at(-1).value,'78');
- assert.equal((elements.weightChart.innerHTML.match(/<circle/g)||[]).length,54);
+ assert.equal(elements.weightCutoff.min,25);assert.equal(elements.weightCutoff.max,97);
+ assert.equal(elements.tradeOutcome.options.length,73);
+ assert.equal(elements.tradeOutcome.options[0].value,'25');assert.equal(elements.tradeOutcome.options.at(-1).value,'97');
+ assert.equal((elements.weightChart.innerHTML.match(/<circle/g)||[]).length,73);
  elements.weightChart.onclick({clientX:10});assert.equal(run('weightCutoff'),25);
- elements.weightChart.onclick({clientX:490});assert.equal(run('weightCutoff'),78);
- run("setWeightCutoff(79)");assert.equal(run('weightCutoff'),78);
+ elements.weightChart.onclick({clientX:490});assert.equal(run('weightCutoff'),97);
+ run("setWeightCutoff(98)");assert.equal(run('weightCutoff'),97);
  run("tradeMode='sell';rebuildWeightOutcomeOptions(1)");
  assert.ok(elements.tradeOutcome.options.some(o=>o.value==='1'&&!o.disabled));assert.equal(elements.tradeOutcome.value,'1');
 });
