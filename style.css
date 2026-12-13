@@ -221,3 +221,7 @@ html{scroll-behavior:smooth}
 .portfolio-tabs{margin:0 0 20px;gap:4px}
 .portfolio-tabs button{font-size:13px;font-weight:750;min-width:0}
 .portfolio-tabs button:focus-visible{outline:2px solid #96c0ff;outline-offset:2px}
+
+#gate{overflow-y:auto}#gate .modal{max-height:calc(100dvh - 36px);overflow-y:auto}#codeActions{margin-top:16px}#loginCode{font-size:24px;letter-spacing:6px;font-variant-numeric:tabular-nums}#email[readonly]{color:#a7b8d3}
+
+#marketError:not(:empty){color:#ffaaa9;font-size:13px;margin-bottom:16px}

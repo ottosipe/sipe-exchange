@@ -22,7 +22,7 @@ function selectDateType(type){if(!['before','after','exact'].includes(type))retu
 function dateTypeLabel(type){return type==='after'?'On or after':type==='exact'?'Exact day':'On or before'}
 function extraSharesHeld(type,k){return Object.values(state.users||{}).reduce((sum,u)=>sum+Number((type==='after'?u.dateAfter:u.dateExact)?.[k]||0),0)}
 function mergeExtraPositions(){for(const [id,positions] of Object.entries(dateExtraPositions)){if(state.users?.[id])Object.assign(state.users[id],positions)}}
-async function loadDateExtras(){if(!state.current)return;try{const r=await fetch('/api/date-contract',{cache:'no-store'});if(!r.ok)throw Error('Birthday positions unavailable');const data=await r.json();dateExtraPositions=data.positions||{};dateExtraTrades=data.trades||[];mergeExtraPositions();render();renderTrade()}catch(e){console.warn('Could not load new birthday contracts',e)}}
+async function loadDateExtras(){try{const r=await fetch('/api/date-contract',{cache:'no-store'});if(!r.ok)throw Error('Birthday positions unavailable');const data=await r.json();dateExtraPositions=data.positions||{};dateExtraTrades=data.trades||[];mergeExtraPositions();render();renderTrade()}catch(e){console.warn('Could not load new birthday contracts',e)}}
 function rebuildDateOutcomeOptions(previous){
  if(tradeMarket!=='date')return;
  const start=tradeContractType==='before'?0:1;
@@ -78,16 +78,74 @@ function renderHoldingRows(u,basis,sim=null,showPerformance=false){
  for(let j=0;j<(u.dateExact?.length||0);j++)add('📅','Exactly '+label(dates[j]),Number(u.dateExact[j]||0),u.dateExactBasis?.[j],sim?(sim.birth===dates[j]?1:0):datePrice(j,'exact'));
  return rows.join('')||'<div class="position-list-empty">No shares held</div>';
 }function initial(){return {cash:START,sex:[0,0],date:Array(29).fill(0)}}
+let loginEmail=null,loginBusy=false,loginRetryAt=0,loginTimer=null,authRevision=0;
+function openAccount(){if(user())openUserTrades(state.current);else openLogin()}
+function openLogin(){closeTrade();closeUserTrades();$('gate').classList.remove('hidden');$('email').focus()}
+function closeLogin(){if(loginBusy)return;$('email').value='';resetLogin();$('gate').classList.add('hidden');$('account').focus()}
+
+function updateLoginButtons(){
+ const remaining=Math.max(0,Math.ceil((loginRetryAt-Date.now())/1000));
+ $('registerButton').disabled=loginBusy||(!loginEmail&&remaining>0);
+ $('registerButton').textContent=loginBusy?'Please wait…':loginEmail?'Verify & enter →':remaining?'Try again in '+remaining+'s':'Email me a code →';
+ $('resendButton').disabled=loginBusy||remaining>0;
+ $('resendButton').textContent=remaining?'Resend in '+remaining+'s':'Resend code';
+ $('changeEmailButton').disabled=loginBusy;$('closeLoginButton').disabled=loginBusy;
+ if(!remaining&&loginTimer){clearInterval(loginTimer);loginTimer=null}
+}
+function loginCooldown(seconds){
+ loginRetryAt=Date.now()+Math.max(0,Number(seconds)||0)*1000;
+ if(loginTimer)clearInterval(loginTimer);
+ loginTimer=setInterval(updateLoginButtons,1000);updateLoginButtons();
+}
+function resetLogin(){
+ if(loginBusy)return;
+ loginEmail=null;loginRetryAt=0;
+ if(loginTimer)clearInterval(loginTimer);loginTimer=null;
+ $('email').readOnly=false;$('loginCode').value='';$('loginCode').required=false;
+ $('name').value='';$('relationship').value='';$('otherRel').value='';
+ for(const id of ['profileFields','customRel','codeField','codeActions'])$(id).classList.add('hidden');
+ $('gateTitle').textContent='Join the market';
+ $('gateDescription').textContent="We'll email you a six-digit code to sign in. Your email stays private.";
+ $('gateError').textContent='';updateLoginButtons();$('email').focus();
+}
+async function sendLoginCode(){
+ const email=$('email').value.trim().toLowerCase();
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Enter a valid email.');
+ const res=await fetch('/api/market',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'request-code',email})});
+ const data=await res.json();
+ if(data.retryAfter)loginCooldown(data.retryAfter);
+ if(!res.ok)throw Error(data.error||'Could not send your code');
+ loginEmail=email;$('email').value=email;$('email').readOnly=true;
+ $('loginCode').value='';$('loginCode').required=true;
+ $('codeField').classList.remove('hidden');$('codeActions').classList.remove('hidden');
+ $('gateTitle').textContent='Check your email';
+ $('gateDescription').textContent='Enter the code we sent to '+email+'.';
+ $('loginCode').focus();
+}
+async function resendLoginCode(){
+ if(loginBusy||Date.now()<loginRetryAt)return;
+ loginBusy=true;$('gateError').textContent='';updateLoginButtons();
+ try{await sendLoginCode()}catch(e){$('gateError').textContent=e.message}
+ finally{loginBusy=false;updateLoginButtons()}
+}
 async function register(){
-const email=$('email').value.trim().toLowerCase(),name=$('name').value.trim();
-let relationship=$('relationship').value;if(relationship==='Other')relationship=$('otherRel').value.trim();
-if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){$('gateError').textContent='Enter a valid email.';return}
-const btn=$('registerButton');btn.disabled=true;$('gateError').textContent='';
-try{
-const res=await fetch('/api/market',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login',email,name,relationship})});
-const data=await res.json();if(!res.ok)throw Error(data.error||'Could not sign in');
-state=data;$('gate').classList.add('hidden');mergeExtraPositions();render();loadDateExtras();loadRecentTrades();fetchHistoricalOdds();
-}catch(e){$('gateError').textContent=e.message}finally{btn.disabled=false}
+ if(loginBusy)return;
+ loginBusy=true;$('gateError').textContent='';updateLoginButtons();
+ try{
+  if(!loginEmail){await sendLoginCode();return}
+  const code=$('loginCode').value.trim(),name=$('name').value.trim();
+  let relationship=$('relationship').value;if(relationship==='Other')relationship=$('otherRel').value.trim();
+  if(!/^\d{6}$/.test(code))throw Error('Enter the six-digit code from your email.');
+  const res=await fetch('/api/market',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'verify-code',code,name,relationship})});
+  const data=await res.json();
+  if(!res.ok){
+   if(data.needsProfile){$('profileFields').classList.remove('hidden');$('name').focus()}
+   throw Error(data.error||'Could not sign in');
+  }
+  authRevision++;state=data;loginBusy=false;closeLogin();
+  mergeExtraPositions();render();loadDateExtras();loadRecentTrades();fetchHistoricalOdds();
+ }catch(e){$('gateError').textContent=e.message}
+ finally{loginBusy=false;updateLoginButtons()}
 }
 function chooseSex(s){selectedSex=s;render()}function setCutoff(k){cutoff=k;render()}function asShares(n){return Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}function priceTag(v){return "§"+Number(v).toFixed(3)}function payoutRatio(v){return Number.isFinite(v)&&v>0?'1:'+(1/v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' payout':'1:∞ payout'}let volumeMetric={sex:'sp',date:'sp'},activityRange='24h',activityData=null,activityError=false,selectedBucket=null;
 function setVolumeMetric(market,metric){
@@ -104,7 +162,6 @@ function updateVolumeToggles(){
  }
 }
 function drawDateDots(){
- if(!state.current)return;
  const vals=softmax(state.dateQ).slice(0,29);
  const peak=Math.min(1,Math.max(.08,...vals)*1.16);
  const x=i=>10+480*i/28,y=p=>140-130*Math.min(1,Math.max(0,p/peak));
@@ -175,7 +232,6 @@ function selectedBucketSummary(){
 function drawDateVolume(){drawActivityVolume('date')}
 function drawSexVolume(){drawActivityVolume('sex');selectedBucketSummary()}
 function drawActivityVolume(market){
- if(!state.current)return;
  const metric=volumeMetric[market],svgEl=$(market+'VolumeChart');
  const [start,end]=activityBounds(),interval=activityInterval(),minute=activityRange==='24h';
  $(market+'VolumeTitle').textContent=minute?'Trading volume by minute':'Trading volume by day';

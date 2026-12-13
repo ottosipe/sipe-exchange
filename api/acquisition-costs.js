@@ -1,29 +1,14 @@
 const {Pool}=require('pg');
-const crypto=require('crypto');
 const pool=new Pool({connectionString:process.env.POSTGRES_URL||process.env.DATABASE_URL,max:3,idleTimeoutMillis:10000,connectionTimeoutMillis:9000});
-function cookie(req,name){
- for(const part of (req.headers.cookie||'').split(';')){
-  const idx=part.indexOf('=');
-  if(idx>=0&&part.slice(0,idx).trim()===name){
-   try{return decodeURIComponent(part.slice(idx+1).trim())}catch(e){return ''}
-  }
- }
- return '';
-}
 module.exports=async function(req,res){
  res.setHeader('Cache-Control','no-store, max-age=0');
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
  let client;
  try{
-  const token=cookie(req,'bm_session');
-  if(!/^[a-f0-9]{64}$/i.test(token))return res.status(401).json({error:'Sign in required'});
   client=await pool.connect();
-  const hash=crypto.createHash('sha256').update(token).digest('hex');
-  const session=await client.query('SELECT user_id FROM babymarket_sessions WHERE token_hash=$1',[hash]);
-  if(!session.rowCount)return res.status(401).json({error:'Sign in required'});
   const stateRes=await client.query('SELECT data FROM babymarket_state WHERE id=1');
   const state=stateRes.rows[0]?.data;
-  if(!state?.users?.[session.rows[0].user_id])return res.status(401).json({error:'Sign in required'});
+  if(!state)return res.status(503).json({error:'Market unavailable'});
   const trades=await client.query('SELECT user_id,market,outcome,side,shares,points FROM babymarket_trades ORDER BY id ASC');
   const ledger=Object.create(null);
   for(const t of trades.rows){

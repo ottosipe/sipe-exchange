@@ -21,7 +21,7 @@ function drawHistoricalOdds(){
  $('historyLast').textContent='Now · '+activityTime(end);
 }
 async function fetchHistoricalOdds(){
- if(!state.current||historyBusy)return;
+ if(historyBusy)return;
  historyBusy=true;
  try{
   const res=await fetch('/api/odds-history',{cache:'no-store'});
@@ -81,7 +81,14 @@ function portfolioTabKey(event){
 }
 function setLeaderboardSort(sort){if(!['sp','joined'].includes(sort))return;leaderboardSort=sort;leaderboardLimit=5;render()}
 function showMoreLeaders(){leaderboardLimit+=5;render()}
-function render(){if(!user())return;renderMarketOutlook();const sim=settlementPreview,value=u=>sim?settlementPortfolio(u,sim):portfolio(u);let sp=softmax(state.sexQ),p=datePrice(cutoff,dateContractType);$('account').textContent=user().name+' · '+spExact(value(user()));$('account').setAttribute('aria-label','View your trade history · '+user().name+' · '+(sim?'Simulated ':'')+spExact(value(user())));$('greeting').textContent=user().name;$('portfolioRelationship').textContent=user().relationship;$('cash').textContent=spExact(user().cash);$('netWorth').textContent=spExact(value(user()));$('portfolioMode').textContent=sim?'PORTFOLIO · SIMULATED':'PORTFOLIO';$('boyOdds').textContent=priceTag(sp[0]);$('girlOdds').textContent=priceTag(sp[1]);$('boyProbability').textContent=payoutRatio(sp[0]);$('girlProbability').textContent=payoutRatio(sp[1]);$('boy').classList.toggle('active',selectedSex==='Boy');$('girl').classList.toggle('active',selectedSex==='Girl');{const k=cutoff;$("dateExactDay").textContent=label(dates[k]);for(const [type,suffix] of [['before','Before'],['exact','Exact'],['after','After']]){const price=datePrice(k,type);$('datePrice'+suffix).textContent=priceTag(price);$('datePayout'+suffix).textContent=payoutRatio(price)}}for(const [type,id] of [['before','dateTypeBefore'],['exact','dateTypeExact'],['after','dateTypeAfter']]){$(id).classList.toggle('active',dateContractType===type);$(id).setAttribute('aria-pressed',String(dateContractType===type))}renderWagerTotals();$('cutoff').value=cutoff;
+function render(){renderMarketOutlook();const current=user(),sim=settlementPreview,value=u=>sim?settlementPortfolio(u,sim):portfolio(u);let sp=softmax(state.sexQ),p=datePrice(cutoff,dateContractType);
+$('account').textContent=current?current.name+' · '+spExact(value(current)):'Login';
+$('account').setAttribute('aria-label',current?'View your trade history · '+current.name+' · '+(sim?'Simulated ':'')+spExact(value(current)):'Login');
+$('account').title=current?'View your trade history':'Login';
+$('portfolioContent').classList.toggle('hidden',!current);$('guestPortfolio').classList.toggle('hidden',!!current);
+$('signOutButton').classList.toggle('hidden',!current||shownTradeUser!==state.current);
+if(current){$('greeting').textContent=current.name;$('portfolioRelationship').textContent=current.relationship;$('cash').textContent=spExact(current.cash);$('netWorth').textContent=spExact(value(current));$('portfolioMode').textContent=sim?'PORTFOLIO · SIMULATED':'PORTFOLIO'}
+$('boyOdds').textContent=priceTag(sp[0]);$('girlOdds').textContent=priceTag(sp[1]);$('boyProbability').textContent=payoutRatio(sp[0]);$('girlProbability').textContent=payoutRatio(sp[1]);$('boy').classList.toggle('active',selectedSex==='Boy');$('girl').classList.toggle('active',selectedSex==='Girl');{const k=cutoff;$("dateExactDay").textContent=label(dates[k]);for(const [type,suffix] of [['before','Before'],['exact','Exact'],['after','After']]){const price=datePrice(k,type);$('datePrice'+suffix).textContent=priceTag(price);$('datePayout'+suffix).textContent=payoutRatio(price)}}for(const [type,id] of [['before','dateTypeBefore'],['exact','dateTypeExact'],['after','dateTypeAfter']]){$(id).classList.toggle('active',dateContractType===type);$(id).setAttribute('aria-pressed',String(dateContractType===type))}renderWagerTotals();$('cutoff').value=cutoff;
 drawHistoricalOdds();drawDateDots();drawDateVolume();drawSexVolume();
 $('leaderboardMode').textContent=sim?'SIMULATED FINAL VALUE':'TOTAL VALUE';
 $('simRun').classList.toggle('hidden',!!sim);
@@ -97,13 +104,14 @@ $('leaderboard').innerHTML=entries.length?entries.slice(0,leaderboardLimit).map(
  +'<div class="leader-compact-detail"><div class="position-list">'+renderHoldingRows(u,acquisitionCosts[u.id],sim)+'</div>'
  +'<div class="holding-compact unspent-bottom"><span class="holding-compact-label">Unspent</span><strong class="holding-compact-value">'+spExact(u.cash)+'</strong></div></div></button>';
 }).join(''):'<div class="sub">No players yet. Be the first to join.</div>';
-$('positions').innerHTML='<div class="position-list">'+renderHoldingRows(user(),acquisitionCosts[state.current],sim,true)+'</div>';
+$('positions').innerHTML=current?'<div class="position-list">'+renderHoldingRows(current,acquisitionCosts[state.current],sim,true)+'</div>':'';
 }
 function delta(q,indices,shares){return SipePricing.delta(q,indices,shares,marketLiquidity())}function indicesFor(){if(tradeMarket==='sex')return [Number($('tradeOutcome').value)];const k=Number($('tradeOutcome').value);if(tradeContractType==='exact')return [k];if(tradeContractType==='after')return Array.from({length:state.dateQ.length-k},(_,i)=>i+k);return Array.from({length:k+1},(_,i)=>i)}function quoteShares(amount){let q=tradeMarket==='sex'?state.sexQ:state.dateQ,ix=indicesFor(),sign=tradeMode==='buy'?1:-1;let available=selectedTradeHoldings();if(tradeMode==='sell')return {shares:Math.min(amount,available),value:-delta(q,ix,-Math.min(amount,available))};let lo=0,hi=1;while(delta(q,ix,hi)<amount&&hi<1e7)hi*=2;for(let j=0;j<45;j++){let mid=(lo+hi)/2;if(delta(q,ix,mid)>amount)hi=mid;else lo=mid}return {shares:lo,value:delta(q,ix,lo)}}
 
 function sellPositions(){if(!user())return [];const u=user(),result=[];for(let i=0;i<2;i++)if(Number(u.sex?.[i])>1e-7)result.push({market:'sex',type:'sex',index:i,label:i===0?'Boy':'Girl'});for(const [type,key] of [['before','date'],['exact','dateExact'],['after','dateAfter']])for(let i=0;i<(u[key]?.length||0);i++)if(Number(u[key][i])>1e-7)result.push({market:'date',type,index:i,label:dateTypeLabel(type)+' '+label(dates[i])});return result}
 function availableSellTypes(){return new Set(sellPositions().filter(p=>p.market==='date').map(p=>p.type))}
 function openTrade(m,mode){
+ if(!user()){openLogin();return}
  tradeMarket=m;tradeMode=mode;tradeContractType=dateContractType;sellMaxFullShares=null;$('tradeOverlay').classList.remove('hidden');$('tradeSexChoices').classList.toggle('hidden',m!=='sex');$('tradeDateChoices').classList.toggle('hidden',m!=='date');$('tradeOutcome').classList.toggle('hidden',m==='sex');
  $('tradeTitle').textContent=m==='sex'?'Baby boy or girl?':'When will Baby Sipe arrive?';$('tradeOutcome').closest('.field').querySelector('label').textContent=m==='date'?'Date':'Outcome';
  if(m==='sex'){$('tradeOutcome').innerHTML='<option value="">Choose Boy or Girl</option><option value="0">Boy</option><option value="1">Girl</option>';$('tradeOutcome').value=selectedSex==='Boy'?'0':selectedSex==='Girl'?'1':''}else rebuildDateOutcomeOptions(cutoff);
@@ -203,6 +211,7 @@ function renderTrade(){
  $('confirmTrade').textContent=tradeMode==='buy'?'Buy':'Sell';
 }
 async function executeTrade(){
+if(!user()){openLogin();return}
 normalizeTradeAmount();renderTrade();if($('confirmTrade').disabled)return;
 const btn=$('confirmTrade');btn.disabled=true;
 try{

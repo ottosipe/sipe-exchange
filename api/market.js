@@ -3,6 +3,8 @@ const {Pool}=require('pg');
 const crypto=require('crypto');
 const Pricing=require('../pricing');
 const Liquidity=require('./liquidity');
+const Auth=require('../lib/auth');
+const Public=require('../lib/public-data');
 const LEGACY_B=180;
 const pool=new Pool({connectionString:process.env.POSTGRES_URL||process.env.DATABASE_URL,max:3,idleTimeoutMillis:10000,connectionTimeoutMillis:9000});
 function initial(){return {users:{},sexQ:[0,0],dateQ:Array(31).fill(0),dateWindowVersion:2,history:[]}}
@@ -10,12 +12,10 @@ const economy=Liquidity.economy;
 const liquidity=Liquidity.liquidity;
 function visible(s,id){
  const env=economy(s),b=liquidity(s);
- if(!id)return {users:{},current:null,sexQ:[0,0],dateQ:Array(31).fill(0),history:[],liquidity:b,economy:env};
  const users={};
- for(const [key,u] of Object.entries(s.users))users[key]={name:u.name,relationship:u.relationship,joinedAt:u.joinedAt||null,cash:u.cash,sex:u.sex,date:u.date};
- return {users,current:id,sexQ:s.sexQ,dateQ:s.dateQ,history:s.history,liquidity:b,economy:env};
+ for(const [key,u] of Object.entries(s.users))users[key]=Public.user(u);
+ return {users,current:id,sexQ:s.sexQ,dateQ:s.dateQ,history:(s.history||[]).map(Public.history),liquidity:b,economy:env};
 }
-function cookies(req){const out={};for(const item of (req.headers.cookie||'').split(';')){const k=item.indexOf('=');if(k>0){try{out[item.slice(0,k).trim()]=decodeURIComponent(item.slice(k+1).trim())}catch(e){}}}return out}
 function fail(message,status=400){const e=new Error(message);e.status=status;throw e}
 function recordMarketState(state,event){
  const b=liquidity(state);
@@ -27,9 +27,20 @@ module.exports=async function handler(req,res){
  let client,inTransaction=false;
  try{
   if(req.method!=='GET'&&req.method!=='POST')fail('Method not allowed',405);
-  client=await pool.connect();await client.query('BEGIN');inTransaction=true;
+  if(req.method==='POST')Auth.assertSameOrigin(req);
+  const body=req.body&&typeof req.body==='object'?req.body:{};
+  if(req.method==='POST'&&!['request-code','verify-code','logout','trade'].includes(body.action))fail('Please request an email code to sign in.',400);
+  client=await pool.connect();
+  await Auth.ensureSchema(client);
+  if(req.method==='POST'&&body.action==='request-code'){
+   const sent=await Auth.requestCode(client,req,body.email);
+   res.setHeader('Set-Cookie',sent.cookie);
+   return res.status(200).json(sent.body);
+  }
+  const verified=req.method==='POST'&&body.action==='verify-code'?await Auth.checkCode(client,req,body.code):null;
+  let responseCookies;
+  await client.query('BEGIN');inTransaction=true;
   await client.query('CREATE TABLE IF NOT EXISTS babymarket_state (id integer PRIMARY KEY, data jsonb NOT NULL)');
-  await client.query('CREATE TABLE IF NOT EXISTS babymarket_sessions (token_hash text PRIMARY KEY, user_id text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())');
   await client.query('CREATE TABLE IF NOT EXISTS babymarket_trades (id bigserial PRIMARY KEY, user_id text NOT NULL, market text NOT NULL, outcome integer NOT NULL, side text NOT NULL, shares double precision NOT NULL, points double precision NOT NULL, created_at timestamptz NOT NULL DEFAULT now())');
   await client.query('INSERT INTO babymarket_state(id,data) VALUES(1,$1) ON CONFLICT DO NOTHING',[JSON.stringify(initial())]);
   const result=await client.query('SELECT data FROM babymarket_state WHERE id=1 FOR UPDATE');
@@ -49,33 +60,29 @@ module.exports=async function handler(req,res){
    state.dateWindowVersion=2;changed=true;
   }
   if(await Liquidity.synchronizeLiquidity(state,client))changed=true;
-  const cookieToken=cookies(req).bm_session,tokenHash=cookieToken?crypto.createHash('sha256').update(cookieToken).digest('hex'):null;
-  const sessions=tokenHash?await client.query('SELECT user_id FROM babymarket_sessions WHERE token_hash=$1',[tokenHash]):{rows:[]};
-  let id=sessions.rows[0]?.user_id||null;
+  let id=await Auth.sessionUser(client,req);
   if(req.method==='POST'){
-   const b=req.body&&typeof req.body==='object'?req.body:{};
-   if(b.action==='login'){
-    const email=String(b.email||'').trim().toLowerCase();
-    if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail('Enter a valid email');
+   const b=body;
+   if(b.action==='verify-code'){
+    const email=verified.email;
+    await Auth.consumeCode(client,req,verified);
     id=Object.keys(state.users).find(key=>state.users[key].email===email);
     if(!id){
      const name=String(b.name||'').trim().slice(0,45),relationship=String(b.relationship||'').trim().slice(0,35);
-     if(!name||!relationship)fail('New accounts require a name and relationship');
+     if(!name||!relationship)throw Object.assign(new Error('Add your name and relationship to finish joining.'),{status:400,needsProfile:true});
      const normalizedRole=relationship.toLowerCase();
      if(normalizedRole==='mom'||normalizedRole==='dad'){
       if(Object.values(state.users).some(user=>(user.relationship||'').trim().toLowerCase()===normalizedRole))
-       fail((normalizedRole==='mom'?'Mom':'Dad')+' is already taken. Choose another relationship.',409);
+       throw Object.assign(new Error((normalizedRole==='mom'?'Mom':'Dad')+' is already taken. Choose another relationship.'),{status:409,needsProfile:true});
      }
      id=crypto.randomUUID();
      state.users[id]={email,name,relationship:normalizedRole==='mom'?'Mom':normalizedRole==='dad'?'Dad':relationship,joinedAt:new Date().toISOString(),cash:1000,sex:[0,0],date:Array(30).fill(0)};
      changed=true;await Liquidity.synchronizeLiquidity(state,client);recordMarketState(state,'signup');
     }
-    const token=crypto.randomBytes(32).toString('hex'),hash=crypto.createHash('sha256').update(token).digest('hex');
-    await client.query('INSERT INTO babymarket_sessions(token_hash,user_id) VALUES($1,$2)',[hash,id]);
-    res.setHeader('Set-Cookie','bm_session='+token+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000');
+    responseCookies=await Auth.createSession(client,req,id);
    }else if(b.action==='logout'){
-    if(tokenHash)await client.query('DELETE FROM babymarket_sessions WHERE token_hash=$1',[tokenHash]);
-    res.setHeader('Set-Cookie','bm_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');id=null;
+    await Auth.logout(client,req);
+    responseCookies=[Auth.setCookie('__Host-bm_session','',0),Auth.setCookie('__Host-bm_login','',0)];id=null;
    }else if(b.action==='trade'){
     if(!id||!state.users[id])fail('Sign in first',401);
     const market=b.market,mode=b.mode,index=Number(b.outcome),amount=Number(b.amount);
@@ -106,10 +113,12 @@ module.exports=async function handler(req,res){
   }
   if(changed)await client.query('UPDATE babymarket_state SET data=$1 WHERE id=1',[JSON.stringify(state)]);
   await client.query('COMMIT');inTransaction=false;
+  if(responseCookies)res.setHeader('Set-Cookie',responseCookies);
   res.status(200).json(visible(state,id&&state.users[id]?id:null));
  }catch(e){
   if(inTransaction&&client)await client.query('ROLLBACK').catch(()=>{});
-  console.error('Sipe Exchange API error:',e.message);
-  res.status(e.status||500).json({error:e.status?e.message:'Database service unavailable'});
+  if(!e.status)console.error('Sipe Exchange API error:',e.message);
+  if(e.retryAfter)res.setHeader('Retry-After',String(e.retryAfter));
+  res.status(e.status||500).json({error:e.status?e.message:'Database service unavailable',...(e.retryAfter?{retryAfter:e.retryAfter}:{}),...(e.needsProfile?{needsProfile:true}:{})});
  }finally{if(client)client.release()}
 };

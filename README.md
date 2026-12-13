@@ -21,6 +21,18 @@ The `vercel.json` configuration copies the static HTML, styles, and JavaScript i
 
 The current production deployment is managed separately until this Git repository is connected to the existing Vercel project.
 
+## Email sign-in
+
+Connect the Resend integration to the Vercel project and verify the sending domain in Resend. Production and Preview need `RESEND_API_KEY` and `RESEND_EMAIL_DOMAIN` (the domain only, such as `sipe.exchange`). Codes are sent from `Sipe Exchange <signin@your-domain>`. Missing configuration or a delivery error blocks sign-in; there is no email-only fallback.
+
+Sign-in sends a six-digit code, then verifies it in the browser that requested it. New users add their name and relationship after verification. Codes expire after 10 minutes, allow five incorrect guesses, and are consumed atomically with account creation and session issuance. Request limits are shared in PostgreSQL: one per minute and five per hour per email, 20 per hour per IP, and 95 per UTC day across the app to stay below Resend's free daily limit. Failed sends count toward these limits. Browser challenges and sessions are bound to the requesting origin; Preview cannot reuse a Production session or code.
+
+Visitors can browse live odds, trades, positions, and the leaderboard without signing in. The top-right Login button and buy/sell controls open email-code sign-in; both trading APIs require a verified session. Account emails stay server-side and are excluded from public and signed-in market responses through explicit response fields. Signing out keeps the live market visible.
+
+Verified sessions expire after 30 days on the server and use Secure, HttpOnly, SameSite cookies with the `__Host-` prefix. The new `babymarket_sessions_verified` table deliberately excludes all old, unverified sessions. Existing players must verify their email once after release; their account, balances, positions, and history are preserved. Auth tables are created automatically without changing or deleting legacy session rows.
+
+Run `npm ci && npm test` to exercise the API against an isolated in-memory PostgreSQL engine (PGlite), with email delivery intercepted locally. Tests never use production credentials or send real email. Before releasing, verify the Resend domain and both environment variables, then review and merge to `main` per `PREVIEW_TESTING.md`. Preview shares the live market database; do not register test users or place test trades there.
+
 ## Contract types
 
 - ON OR BEFORE: includes the selected date and all earlier dates

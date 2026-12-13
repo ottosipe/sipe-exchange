@@ -46,12 +46,13 @@ function apiHarness(){
  const sandbox={module:{exports:{}},console,Date:Clock,process:{env:{}},require(name){
   if(name==='pg')return {Pool:class{async connect(){return client}}};
   if(name==='../activity')return Activity;
+  if(name==='../lib/auth')return require('../lib/auth');
   return require(name);
  }};
  vm.runInNewContext(fs.readFileSync(require.resolve('../api/trades'),'utf8'),sandbox);
- async function request(query={},cookie='bm_session='+ 'a'.repeat(64)){
+ async function request(query={},cookie='__Host-bm_session='+ 'a'.repeat(64)){
   const response={setHeader(){},status(code){this.code=code;return this},json(body){this.body=body;return this}};
-  await sandbox.module.exports({method:'GET',headers:{cookie},query},response);
+  await sandbox.module.exports({method:'GET',headers:{cookie,host:'sipe.exchange'},query},response);
   return response;
  }
  return {request,queries};
@@ -79,7 +80,7 @@ test('all-time API includes older ledger and birthday trades; user history stays
  assert.ok(queries.at(-1).sql.includes('WHERE user_id=$1'));
  assert.ok(!queries.at(-1).sql.includes('created_at >='));
  assert.equal((await request({range:'invalid'})).code,400);
- assert.equal((await request({},'')).code,401);
+ assert.equal((await request({},'')).code,200);
 });
 
 function frontendHarness(){
