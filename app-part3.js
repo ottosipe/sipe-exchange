@@ -57,25 +57,12 @@ async function loadAcquisitionCosts(){
   render();
  }catch(e){console.warn('Could not retrieve acquisition costs',e)}
 }
-function toggleRecentTrades(market){
- const panel=$(market+'Recent');
- if(!panel)return;
- const wrapper=panel.closest('.recent-dropdown');
- const button=wrapper?.querySelector('.recent-dropdown-trigger');
- if(!button)return;
- const opening=panel.hidden;
- panel.hidden=!opening;
- button.setAttribute('aria-expanded',String(opening));
- wrapper.classList.toggle('is-open',opening);
-}
 function renderRecentTrades(){
- for(const market of ['sex','date','weight']){
-  $(market+'RecentLabel').textContent='Recent trades · '+(activityRange==='24h'?'24 hours':'All time');
-  if(!activityData){$(market+'Recent').innerHTML='<div class="sub">'+(activityError?'Recent trades unavailable.':'Loading trades…')+'</div>';continue}
-  const [start,end]=activityBounds();
-  const entries=activityData.trades.filter(t=>t.market===market&&SipeActivity.inRange(t,start,end));
-  $(market+'Recent').innerHTML=entries.length?entries.map(t=>tradeLine(t,false)).join(''):'<div class="sub" style="padding:10px 0">'+(activityRange==='24h'?'No trades in the last 24 hours.':'No trades yet. Be the first!')+'</div>';
- }
+ $('recentTradesRange').textContent='All markets · '+(activityRange==='24h'?'24 hours':'All time');
+ if(!activityData){$('recentTrades').innerHTML='<div class="sub">'+(activityError?'Recent trades unavailable.':'Loading trades…')+'</div>';return}
+ const [start,end]=activityBounds();
+ const entries=activityData.trades.filter(t=>SipeActivity.inRange(t,start,end)).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
+ $('recentTrades').innerHTML=entries.length?entries.map(t=>tradeLine(t,false)).join(''):'<div class="sub" style="padding:10px 0">'+(activityRange==='24h'?'No trades in the last 24 hours.':'No trades yet. Be the first!')+'</div>';
 }
 let activityRequest=0;
 async function loadRecentTrades(){
