@@ -88,7 +88,38 @@ function portfolioTabKey(event){
 }
 function setLeaderboardSort(sort){if(!['sp','joined'].includes(sort))return;leaderboardSort=sort;leaderboardLimit=5;render()}
 function showMoreLeaders(){leaderboardLimit+=5;render()}
+function renderMarketPositions(){
+ const positions=sellPositions();
+ for(const market of ['sex','date','weight']){
+  const rows=positions.filter(p=>p.market===market);
+  $(market+'Positions').innerHTML=rows.map(p=>{
+   const shares=selectedPositionShares(p);
+   const price=market==='sex'?softmax(state.sexQ)[p.index]:market==='date'?datePrice(p.index,p.type):weightPrice(p.index,p.type);
+   const basis=acquisitionCosts[state.current];
+   const average=market==='sex'?basis?.sex?.[p.index]:market==='weight'?user()[SipeWeight.key(p.type)+'Basis']?.[p.index]:p.type==='before'?basis?.date?.[p.index]:user()[p.type==='exact'?'dateExactBasis':'dateAfterBasis']?.[p.index];
+   const paid=average===null||average===undefined?NaN:Number(average),hasBasis=Number.isFinite(paid)&&paid>=0;
+   const change=hasBasis?(price-paid)*shares:NaN,nearZero=hasBasis&&Math.abs(change)<0.005;
+   const changeText=!hasBasis?'—':nearZero?'§0.00':signedSP(change);
+   const changeStyle=!hasBasis||nearZero?'neutral':change>0?'up':'down';
+   return '<div class="market-position">'
+    +'<div class="market-position-info"><strong>'+safe(p.label)+'</strong><span>'+asShares(shares)+' shares</span></div>'
+    +'<div class="market-position-valuation"><strong class="market-position-value">'+spExact(shares*price)+'</strong>'
+    +'<span class="market-position-pnl '+changeStyle+'" title="'+(hasBasis?'Unrealized gain or loss versus average purchase cost for shares still held':'Average purchase cost is unavailable')+'">Unrealized '+changeText+'</span></div>'
+    +'<button type="button" class="btn secondary market-position-sell" aria-label="Sell '+safe(p.label)+' shares" onclick="openPositionSell(\''+market+'\',\''+p.type+'\','+p.index+')">Sell</button></div>';
+  }).join('')||'<div class="position-list-empty">No open positions in this market.</div>';
+ }
+}
+function openPositionSell(market,type,index){
+ const position=sellPositions().find(p=>p.market===market&&p.type===type&&p.index===index);
+ if(!position)return;
+ openTrade(market,'sell');
+ tradeContractType=type;
+ if(market==='sex')$('tradeOutcome').value=String(index);
+ else rebuildDateOutcomeOptions(index);
+ fillMaxTrade();
+}
 function render(){
+ renderMarketPositions();
  $('settlementSimulator').classList.toggle('hidden',!user());
  if(!user())settlementPreview=null;
  renderMarketOutlook();const current=user(),sim=settlementPreview,value=u=>sim?settlementPortfolio(u,sim):portfolio(u);let sp=softmax(state.sexQ),p=datePrice(cutoff,dateContractType);
